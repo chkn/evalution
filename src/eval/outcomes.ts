@@ -42,6 +42,7 @@ function scored(
  * | `undefined` or `true` | `pass` |
  * | `false` | `fail` |
  * | a number | a score: `pass`/`fail` against `threshold`, else `scored` |
+ * | an object with `skipped: true` | `skipped`, with its `message` |
  * | an object | its fields, as given |
  *
  * Anything else a check returns is a mistake in the check, so it's an
@@ -64,7 +65,8 @@ export function outcomeFromReturn(
     return scored(value, threshold);
   }
   if (typeof value === "object" && !Array.isArray(value)) {
-    const { pass, score, message, details } = value as {
+    const { skipped, pass, score, message, details } = value as {
+      skipped?: unknown;
       pass?: unknown;
       score?: unknown;
       message?: unknown;
@@ -74,6 +76,7 @@ export function outcomeFromReturn(
       ...(typeof message === "string" && { message }),
       ...(details !== undefined && { details }),
     };
+    if (skipped === true) return { outcome: "skipped", ...rest };
     const numeric = typeof score === "number" && Number.isFinite(score);
     if (typeof pass === "boolean") {
       return {

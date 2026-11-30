@@ -10,6 +10,7 @@ import type { ExecutionInput, PropDefinition } from "../../shared/types.ts";
 import {
   type FieldSourcePrompt,
   handleAddField,
+  handleCreateDataset,
   handleDescribePath,
   handleSetColumns,
   handleUpdateRows,
@@ -91,6 +92,71 @@ const PROMPTS: Record<string, FieldSourcePrompt> = {
 
 const lookup: LookupFieldSourcePrompt = async (providerId, promptId) =>
   PROMPTS[`${providerId}/${promptId}`];
+
+describe("handleCreateDataset", () => {
+  let client: Database | undefined;
+
+  afterEach(async () => {
+    await client?.close();
+    client = undefined;
+  });
+
+  async function create(fields: unknown[]) {
+    client = await connect({ path: ":memory:", url: () => null });
+    await runDatasetMigrations(drizzle({ client }));
+    const provider = new TursoDatasetProvider({ client });
+    const res = await handleCreateDataset(
+      provider,
+      { name: "Odin", fields },
+      p => p,
+    );
+    return { res, datasets: await provider.listDatasets() };
+  }
+
+  it("creates a dataset from well-formed field definitions", async () => {
+    const { res } = await create([{ def: TASK_ID }, { def: THREAD_MSGS }]);
+    expect(res.status).toBe(201);
+  });
+
+  it("keeps a copied field's added flag, so it isn't reported as stale", async () => {
+    const { res } = await create([
+      { def: TASK_ID },
+      { def: primitiveFieldDef("expectedTitle", "string"), added: true },
+    ]);
+    expect(res.status).toBe(201);
+    const fields = (
+      res.body as { fields: { def: PropDefinition; added?: true }[] }
+    ).fields;
+    expect(fields.map(f => [f.def.name, f.added])).toEqual([
+      ["taskId", undefined],
+      ["expectedTitle", true],
+    ]);
+  });
+
+  it("refuses a malformed definition, which would break the dataset view", async () => {
+    // An array's element is a definition ({ name, type }), not a bare type.
+    const { res, datasets } = await create([
+      {
+        def: {
+          name: "questions",
+          optional: true,
+          type: {
+            kind: "array",
+            syntax: "string[]",
+            element: { kind: "primitive", syntax: "string" },
+          },
+        },
+      },
+    ]);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      error: expect.stringContaining(
+        "fields[0].def: questions.type.element must be a definition with a name and type",
+      ),
+    });
+    expect(datasets).toHaveLength(0);
+  });
+});
 
 describe("handleAddField", () => {
   let client: Database | undefined;

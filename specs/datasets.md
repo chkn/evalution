@@ -486,7 +486,8 @@ Support tickets                        linked to classify ↗   [ ⋯ ]  rename 
 - "trace ↗" opens the source trace.
 - If fields no longer match the linked prompt's current parameters, a line above the table says
   so ("2 fields no longer match `classify`'s parameters"). The row still opens, and those fields
-  are reported as skipped.
+  are reported as skipped. A field added by hand never came from the prompt, so it's never
+  counted — nor is its copy in a new dataset, created with `{ def, added: true }`.
 
 **The grid (2026-09-22).** The table is a Glide Data Grid (`@glideapps/glide-data-grid`, the
 React 19–compatible `6.0.4-alpha24`, lazy-loaded with `DatasetView`), and rows are never all in

@@ -37,7 +37,9 @@ export interface CheckRun {
  * - `undefined` or `true` passes, `false` fails;
  * - a number is a score, which passes or fails only against the eval's
  *   threshold;
- * - an object gives its fields as-is.
+ * - an object gives its fields as-is;
+ * - an object with `skipped: true` is `skipped`: the check had nothing to
+ *   judge on this row, such as when the row leaves its expected value unset.
  *
  * Throwing an error named `AssertionError` (`node:assert`, chai, Vitest's
  * `expect`) fails with its message; throwing anything else is an error.
@@ -49,6 +51,11 @@ export type CheckOutcome =
   | boolean
   | number
   | {
+      /**
+       * The check had nothing to judge on this row, so it's neither a pass
+       * nor a fail. Wins over `pass` and `score`; `message` says why.
+       */
+      skipped?: boolean;
       pass?: boolean;
       score?: number;
       message?: string;

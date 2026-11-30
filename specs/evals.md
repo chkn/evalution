@@ -267,6 +267,7 @@ bound to them per eval, and the boundary validates.
 | returns `undefined` or `true` | `pass` |
 | returns `false` | `fail` |
 | returns a number | a score; `pass`/`fail` only if the eval set a `threshold` |
+| returns an object with `skipped: true` | `skipped`, with its `message`: the check had nothing to judge on this row |
 | returns an object | its fields, as given |
 | throws an error named `AssertionError` | `fail`, with the message (and `expected`/`actual` in `details` when present) |
 | throws anything else, times out, or an input fails validation | `error` |

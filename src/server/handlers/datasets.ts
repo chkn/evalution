@@ -22,6 +22,7 @@ import type {
   DatasetRowUpdate,
   DatasetSummary,
 } from "../../dataset/dataset-types.ts";
+import { propDefinitionProblem } from "../../dataset/prop-definition-problem.ts";
 import {
   type ColumnPath,
   InvalidColumnPathError,
@@ -121,9 +122,10 @@ function parsePromptLink(value: unknown): PromptID | undefined {
 /**
  * Checks a create body's fields, unique by `(name, type.syntax)` — the one
  * matching rule datasets use (§B). Each is a `{ def }` whose `def` has a name
- * and a type with `syntax` (what the client derives from a prompt), or — when
- * the caller can look prompts up — any body {@link handleAddField} takes:
- * `{ name, type }` or `{ from, name? }`.
+ * and a type with `syntax` (what the client derives from a prompt), plus
+ * `added: true` for a field copied from another dataset where it was added by
+ * hand — or, when the caller can look prompts up, any body
+ * {@link handleAddField} takes: `{ name, type }` or `{ from, name? }`.
  */
 async function parseFields(
   value: unknown,
@@ -158,6 +160,8 @@ async function parseFields(
         `fields[${i}].def must be a PropDefinition with a name and type`,
       );
     } else {
+      const problem = propDefinitionProblem(def);
+      if (problem) throw new BadRequest(`fields[${i}].def: ${problem}`);
       parsed = def as unknown as PropDefinition;
     }
     const key = `${parsed.name}\u0000${parsed.type.syntax}`;
@@ -167,7 +171,10 @@ async function parseFields(
       );
     }
     seen.add(key);
-    fields.push({ def: parsed, ...(byHand && { added: true as const }) });
+    // A field copied from another dataset keeps its `added` flag, so a field
+    // added by hand there isn't reported as stale here.
+    const added = byHand || (isRecord(field) && field.added === true);
+    fields.push({ def: parsed, ...(added && { added: true as const }) });
   }
   return fields;
 }

@@ -39,6 +39,22 @@ describe("outcomeFromReturn", () => {
     });
   });
 
+  it("skips when the check says it had nothing to judge", () => {
+    expect(outcomeFromReturn({ skipped: true })).toEqual({
+      outcome: "skipped",
+    });
+    expect(
+      outcomeFromReturn({ skipped: true, message: "No expected status" }, 0.5),
+    ).toEqual({ outcome: "skipped", message: "No expected status" });
+    // `skipped: true` wins over a verdict given alongside it.
+    expect(outcomeFromReturn({ skipped: true, pass: false }).outcome).toBe(
+      "skipped",
+    );
+    expect(outcomeFromReturn({ skipped: false, pass: false }).outcome).toBe(
+      "fail",
+    );
+  });
+
   it("treats anything else as a broken check", () => {
     expect(outcomeFromReturn("yes").outcome).toBe("error");
     expect(outcomeFromReturn(Number.NaN).outcome).toBe("error");
