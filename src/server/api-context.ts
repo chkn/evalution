@@ -16,7 +16,12 @@ import { EvalRunner } from "../eval/eval-runner.ts";
 import type { EvalRunProgress } from "../eval/eval-types.ts";
 import type { PromptProvider } from "../prompt/prompt-provider.ts";
 import { PromptRegistry } from "../prompt/prompt-registry.ts";
-import type { CheckInfo, PromptChangeEvent, Span } from "../shared/types.ts";
+import type {
+  CheckInfo,
+  PromptChangeEvent,
+  PromptID,
+  Span,
+} from "../shared/types.ts";
 import type { TraceProvider } from "../trace/trace-provider.ts";
 import type {
   LookupFieldSourceCheck,
@@ -73,6 +78,11 @@ export interface ApiContext extends ApiContextOptions {
    * `undefined` when there's no such provider.
    */
   listChecksOf(providerId: string): Promise<CheckInfo[] | undefined>;
+  /**
+   * The checks an eval of `prompt` can use: {@link listChecksOf} its
+   * provider's. `undefined` when the prompt doesn't resolve.
+   */
+  checksOfPrompt(prompt: PromptID): Promise<CheckInfo[] | undefined>;
   /** Looks up the check a "copy this check's parameter" field names. */
   lookupFieldSourceCheck: LookupFieldSourceCheck;
   /**
@@ -143,6 +153,10 @@ export function createApiContext(options: ApiContextOptions): ApiContext {
       return () => progressListeners.delete(listener);
     },
     listChecksOf,
+    async checksOfPrompt(prompt) {
+      const resolved = promptRegistry.resolve(prompt.id, prompt.providerId);
+      return resolved && listChecksOf(resolved.providerId);
+    },
     lookupFieldSourceCheck: async (providerId, uri) =>
       (await listChecksOf(providerId))?.find(c => c.uri === uri),
     resolveSpanPrompt(span) {

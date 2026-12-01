@@ -771,7 +771,9 @@ export class EvalRunner {
     }
     try {
       const value = await withTimeout(
-        Promise.resolve().then(() => prepared.run(run)),
+        Promise.resolve().then(() =>
+          prepared.run({ ...run, checkVersion: check.version ?? 1 }),
+        ),
         prepared.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS,
       );
       return outcomeFromReturn(value, check.threshold);

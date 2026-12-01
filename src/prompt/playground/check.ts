@@ -29,6 +29,14 @@ export interface CheckRun {
    * rather than guess.
    */
   traceIncomplete?: boolean;
+  /**
+   * The {@link CheckDefinition.version} of the check the eval was saved
+   * with, so a check whose meaning changed can still judge an older eval the
+   * way it was written. 1 for an eval saved before the check had versions;
+   * `undefined` when the check isn't run by an eval, which means the current
+   * version.
+   */
+  checkVersion?: number;
 }
 
 /**
@@ -77,6 +85,14 @@ export interface CheckDefinition<N extends ResourceInputs = ResourceInputs> {
    * slot, or a resource.
    */
   inputs?: N;
+  /**
+   * The version of what the check's inputs mean, starting at 1. Bump it when
+   * a change would make an eval already saved with this check judge
+   * differently, and keep judging the older versions the old way: an eval
+   * remembers the version it was saved with, and its runs pass that as
+   * {@link CheckRun.checkVersion}.
+   */
+  version?: number;
   /** Whether the check still runs when the prompt run itself errored. */
   runsOnError?: boolean;
   /** How long `run` may take before it's an `error`. Default 30s. */

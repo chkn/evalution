@@ -7,6 +7,8 @@
  * `specs/evals.md` §F.
  */
 
+import { builtinCheckInfos } from "../../checks/index.ts";
+import { stampCheckVersions } from "../../eval/check-versions.ts";
 import {
   EvalNotFoundError,
   type EvalProvider,
@@ -32,11 +34,31 @@ import {
   parseResources,
 } from "../../shared/dataset-cells.ts";
 import { isNonEmptyStringArray } from "../../shared/helpers.ts";
-import type { ExecutionInput, PromptID } from "../../shared/types.ts";
+import type {
+  CheckInfo,
+  ExecutionInput,
+  PromptID,
+} from "../../shared/types.ts";
 import { errorResult, type HandlerResult } from "./result.ts";
 
 /** What an eval handler returns; the route or MCP tool relays it. */
 export type EvalHandlerResult = HandlerResult;
+
+/**
+ * The checks an eval of `prompt` can use, which saving one reads their
+ * versions from. `undefined` when the prompt can't be found.
+ */
+export type ChecksOfPrompt = (
+  prompt: PromptID,
+) => Promise<CheckInfo[] | undefined>;
+
+/** `checksOf(prompt)`, or the built-ins' alone when that's unknown. */
+async function checkInfos(
+  prompt: PromptID,
+  checksOf: ChecksOfPrompt | undefined,
+): Promise<CheckInfo[]> {
+  return (await checksOf?.(prompt)) ?? builtinCheckInfos();
+}
 
 /** The body of `GET /api/eval-runs/:providerId/:runId`. */
 export interface EvalRunWithResults {
@@ -168,8 +190,18 @@ function parseChecks(value: unknown): EvalCheck[] {
       ...(typeof c.label === "string" && c.label && { label: c.label }),
       args: parseBindings(c.args, `${path}.args`),
       ...(typeof c.threshold === "number" && { threshold: c.threshold }),
+      ...(c.version !== undefined && {
+        version: parseVersion(c.version, path),
+      }),
     };
   });
+}
+
+function parseVersion(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    throw new BadRequest(`${path}.version must be a positive integer`);
+  }
+  return value;
 }
 
 function parseNewEval(body: unknown): NewEvalDefinition {
@@ -243,13 +275,21 @@ export async function handleListEvals(
   }
 }
 
-/** `POST /api/evals/:providerId` */
+/**
+ * `POST /api/evals/:providerId`. Each check is stamped with its current
+ * version (`stampCheckVersions`), from `checksOf` — the built-ins' alone
+ * when it's not given or doesn't find the prompt.
+ */
 export async function handleCreateEval(
   provider: EvalProvider,
   body: unknown,
+  checksOf?: ChecksOfPrompt,
 ): Promise<EvalHandlerResult> {
   try {
-    return { status: 201, body: await provider.createEval(parseNewEval(body)) };
+    const def = parseNewEval(body);
+    const infos = await checkInfos(def.prompt, checksOf);
+    def.checks = stampCheckVersions(def.checks, [], infos);
+    return { status: 201, body: await provider.createEval(def) };
   } catch (err) {
     return failure(err);
   }
@@ -270,17 +310,25 @@ export async function handleGetEval(
   }
 }
 
-/** `PATCH /api/evals/:providerId/:id` */
+/**
+ * `PATCH /api/evals/:providerId/:id`. A check the eval already had keeps
+ * the version it was saved with; a new one is stamped as on create.
+ */
 export async function handleUpdateEval(
   provider: EvalProvider,
   id: string,
   body: unknown,
+  checksOf?: ChecksOfPrompt,
 ): Promise<EvalHandlerResult> {
   try {
-    return {
-      status: 200,
-      body: await provider.updateEval(id, parsePatch(body)),
-    };
+    const patch = parsePatch(body);
+    if (patch.checks) {
+      const current = await provider.getEval(id);
+      if (!current) throw new EvalNotFoundError(`Eval not found: ${id}`);
+      const infos = await checkInfos(patch.prompt ?? current.prompt, checksOf);
+      patch.checks = stampCheckVersions(patch.checks, current.checks, infos);
+    }
+    return { status: 200, body: await provider.updateEval(id, patch) };
   } catch (err) {
     return failure(err);
   }

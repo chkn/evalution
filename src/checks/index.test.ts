@@ -102,14 +102,63 @@ describe("built-in checks", () => {
     });
   });
 
-  it("toolCalled, optionally an exact number of times", () => {
-    expect(judge(toolCalled, { name: "create_task" })).toEqual({ pass: true });
-    expect(judge(toolCalled, { name: "create_task", times: 2 })).toMatchObject({
+  it("toolCalled, at least and/or at most a number of times", () => {
+    // The trace calls create_task once.
+    const tc = (atLeast?: number, atMost?: number) =>
+      judge(toolCalled, { name: "create_task", atLeast, atMost });
+    expect(tc()).toMatchObject({ skipped: true });
+    expect(tc(1)).toEqual({ pass: true });
+    expect(tc(undefined, 1)).toEqual({ pass: true });
+    expect(tc(1, 1)).toEqual({ pass: true });
+    expect(tc(0, 0)).toMatchObject({
       pass: false,
-      message: expect.stringMatching(/1 time, not 2/),
+      message: "'create_task' was called 1 time, not 0",
     });
-    expect(judge(toolCalled, { name: "success" })).toMatchObject({
+    expect(tc(2)).toMatchObject({
       pass: false,
+      message: "'create_task' was called 1 time, not at least 2",
+    });
+    expect(tc(undefined, 0)).toMatchObject({
+      pass: false,
+      message: "'create_task' was called 1 time, not at most 0",
+    });
+    expect(tc(2, 3)).toMatchObject({
+      pass: false,
+      message: "'create_task' was called 1 time, not 2 to 3",
+      details: { calls: 1 },
+    });
+    expect(
+      judge(toolCalled, { name: "success", atLeast: 1, atMost: null }),
+    ).toMatchObject({
+      pass: false,
+      message: "'success' was called 0 times, not at least 1",
+    });
+    expect(() => tc(3, 2)).toThrow(/atLeast \(3\) is more than atMost \(2\)/);
+  });
+
+  it("toolCalled, as an eval saved before its bounds expects it", () => {
+    // Version 1: exactly `times`, if set, else at least once.
+    const legacy = (inputs: object, names = spans) =>
+      toolCalled.run(inputs as never, { ...runOf(names), checkVersion: 1 });
+    expect(legacy({ name: "create_task" })).toEqual({ pass: true });
+    expect(legacy({ name: "success" })).toMatchObject({
+      pass: false,
+      message: "'success' was called 0 times, not at least 1",
+    });
+    expect(legacy({ name: "create_task", times: 1 })).toEqual({ pass: true });
+    expect(legacy({ name: "create_task", times: 0 })).toMatchObject({
+      pass: false,
+      message: "'create_task' was called 1 time, not 0",
+    });
+    // A bound set since, as the editor shows it, is judged as given.
+    expect(legacy({ name: "create_task", atLeast: 2 })).toMatchObject({
+      pass: false,
+      message: "'create_task' was called 1 time, not at least 2",
+    });
+    expect(legacy({ name: "success", atMost: 1 })).toEqual({ pass: true });
+    // The current version doesn't have `times`.
+    expect(judge(toolCalled, { name: "create_task", times: 0 })).toMatchObject({
+      skipped: true,
     });
   });
 

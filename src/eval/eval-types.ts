@@ -34,6 +34,12 @@ export interface EvalCheck {
    * score is reported on its own.
    */
   threshold?: number;
+  /**
+   * The check's version when it was added to the eval, which its runs judge
+   * by (`CheckRun.checkVersion`). Not shown: it's stamped when the check is
+   * saved. Absent means 1, from before the check had versions.
+   */
+  version?: number;
 }
 
 /**

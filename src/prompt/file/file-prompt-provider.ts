@@ -1422,6 +1422,8 @@ export class FilePromptProvider
         ...(c.check.group && { group: c.check.group }),
         ...(c.check.description && { description: c.check.description }),
         ...(c.check.runsOnError && { runsOnError: true }),
+        ...(c.check.version !== undefined &&
+          c.check.version > 1 && { version: c.check.version }),
         parameters: names.map((name, j) =>
           parameterDefinition(name, resolved.probes?.[start + j], details[i]),
         ),

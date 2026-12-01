@@ -541,6 +541,33 @@ describe("EvalRunner", () => {
     });
   });
 
+  it("runs a check as the version of it the eval saved", async () => {
+    const name = {
+      kind: "value",
+      value: { kind: "primitive", value: "success" },
+    } as const;
+    const { runner, evals, def } = await setUp({
+      rows: [{ "0": text("a"), "1": text("a") }],
+      checks: [
+        // Saved before toolCalled had versions: expects a call.
+        { id: "old", uri: "evalution/checks#toolCalled", args: { name } },
+        // Saved since: with no bounds, nothing to judge.
+        {
+          id: "new",
+          uri: "evalution/checks#toolCalled",
+          args: { name },
+          version: 2,
+        },
+      ],
+    });
+    const run = await runner.start(evals, def.id);
+    await runner.finished(run.id);
+    const { checks } = await evals.listResults(run.id);
+    const outcome = (id: string) => checks.find(c => c.checkId === id)?.outcome;
+    expect(outcome("old")).toBe("fail");
+    expect(outcome("new")).toBe("skipped");
+  });
+
   it("scores against a threshold", async () => {
     const { runner, evals, def } = await setUp({
       checks: [

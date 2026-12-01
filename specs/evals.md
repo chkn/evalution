@@ -85,6 +85,8 @@ interface EvalCheck {
   args: Record<string, ExecutionInput>;
   /** For a check that returns a score: at or above this passes. Absent: report the score only. */
   threshold?: number;
+  /** The check's version when it was added (§B.6). Hidden; absent means 1. */
+  version?: number;
 }
 ```
 
@@ -107,7 +109,7 @@ For Odin, with a dataset of plain data:
 | `threadMsgs` | column `threadMsgs` |
 | `roster` | `odin.playground.ts#roster` |
 | `toolsContext.*` | `db` ← `db.db`, `workspaceId` ← `db.workspaceId`, `runId` ← `seededRun.agentRunId`, `rootTaskId` ← input `taskId` |
-| checks | `checks.ts#createsTask` with `rootTaskId` ← input `taskId` and `title` ← column `expectedTitle`; `evalution/checks#toolCalled` with `name` ← `"success"` |
+| checks | `checks.ts#createsTask` with `rootTaskId` ← input `taskId` and `title` ← column `expectedTitle`; `evalution/checks#toolCalled` with `name` ← `"success"` and `atLeast` ← `1` |
 
 This is the layering `resource-arguments.md` §A described, `dataset row → resource args →
 prompt slots`, where the eval supplies the middle step. The rows hold only data. They could have
@@ -156,6 +158,8 @@ export interface CheckDefinition<N extends ResourceInputs> {
   run(inputs: ResolvedResourceInputs<N>, run: CheckRun): CheckOutcome | Promise<CheckOutcome>;
   /** Default 30s. A check that exceeds it is an `error`. */
   timeoutMs?: number;
+  /** What its inputs mean, starting at 1 (§B.6). */
+  version?: number;
 }
 
 /** What the check is judging. */
@@ -166,6 +170,8 @@ export interface CheckRun {
   row: DatasetRow;
   status: "ok" | "error";
   error?: string;
+  /** The version of the check the eval saved (§B.6); undefined outside an eval: the current one. */
+  checkVersion?: number;
 }
 
 export type CheckOutcome =
@@ -311,13 +317,33 @@ resource inputs have to come from the lease of the provider running the prompt.
 | --- | --- | --- |
 | `outputContains` | `text`, `caseSensitive?` | the final assistant text contains `text` |
 | `outputEquals` | `expected` | the final output deep-equals `expected` (text or JSON) |
-| `toolCalled` | `name`, `times?` | a `TOOL` span named `name` exists (exactly `times` of them, if given) |
+| `toolCalled` | `name`, `atLeast?`, `atMost?` | the number of `TOOL` spans named `name` is within `atLeast`..`atMost` (either bound may be unset; skipped when both are) |
 | `maxCost` | `usd` | the trace's total cost ≤ `usd` |
 | `maxDuration` | `ms` | the root span's duration ≤ `ms` |
 
 They read the trace through helpers exported alongside them (`finalText(trace)`,
 `toolCalls(trace)`), which user checks can import too. `toolCalled` exists for the invariants
 where the call itself is the point: "it called `success`", not "it created the task".
+It is at version 2. Version 1 took `times` instead of the bounds, and with `times` unset expected
+at least one call, so an eval saved before the bounds still judges that way — until it's given a
+bound, which the editor shows it as it does any `toolCalled`, and is then judged by its bounds.
+
+### B.6 Versions
+
+A check whose inputs come to mean something else declares a new `version`, and keeps judging the
+older ones the old way. An eval can't be edited to match a check's new meaning behind its back,
+so it remembers the version of each check it saved instead:
+
+- Saving an eval (the REST create and update, which the MCP tools go through) stamps each check
+  the eval didn't have before with the check's current version, as `CheckInfo.version` lists
+  it. One it already had, by the same id and URI, keeps the version it was saved with. A version
+  given is kept.
+- A check at version 1, the default, isn't stamped. So an eval saved before its check had versions
+  has none, and absent means 1.
+- A run passes each check its saved version as `CheckRun.checkVersion`.
+
+The version isn't shown in the editor or by `get_eval`. Removing a check and adding it back
+re-stamps it with the current version.
 
 ## C. Arms
 

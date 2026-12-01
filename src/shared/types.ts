@@ -215,6 +215,8 @@ export interface CheckInfo {
    * order. Resource inputs are bound in code and not listed.
    */
   parameters: PropDefinition[];
+  /** The check's current version, when past 1. See `CheckDefinition.version`. */
+  version?: number;
   /** Whether the check still runs when the prompt run itself errored. */
   runsOnError?: boolean;
   /** Set when the module failed to load or the definition is invalid. */

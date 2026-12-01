@@ -218,29 +218,65 @@ export const outputEquals = check({
 });
 
 /**
- * Passes when a `TOOL` span named `name` exists — exactly `times` of them, if
- * given. For the invariants where the call itself is the point ("it called
+ * Passes when the run called the tool `name` at least `atLeast` and at most
+ * `atMost` times; set both to the same number for an exact count. Skips when
+ * neither is set, so a dataset column can leave them unset on rows that don't
+ * care. For the invariants where the call itself is the point ("it called
  * `success`"), not the world it changed.
+ *
+ * Version 1, which an eval saved before the bounds still runs, took `times`
+ * instead: exactly that many calls if set, else at least one — unless it
+ * has since been given a bound.
  */
 export const toolCalled = check({
   label: "Tool called",
-  description: "The run called the named tool (exactly `times` times, if set).",
-  inputs: { name: stringSchema, times: optionalNumber },
-  run: ({ name, times }, run) => {
+  description:
+    "The run called the named tool at least `atLeast` and at most `atMost` times. Skips when neither is set.",
+  version: 2,
+  inputs: {
+    name: stringSchema,
+    atLeast: optionalNumber,
+    atMost: optionalNumber,
+    // Version 1's, which the picker no longer lists.
+    times: optionalNumber,
+  },
+  run: ({ name, atLeast, atMost, times }, run) => {
+    let min = atLeast ?? undefined;
+    let max = atMost ?? undefined;
+    // The editor shows a version 1 check the bounds, not `times`, so one
+    // given a bound since is judged by it.
+    if (run.checkVersion === 1 && min === undefined && max === undefined) {
+      min = times ?? 1;
+      max = times ?? undefined;
+    }
+    if (min === undefined && max === undefined) {
+      return {
+        skipped: true,
+        message: `No expected number of '${name}' calls`,
+      };
+    }
+    if (min !== undefined && max !== undefined && min > max) {
+      throw new Error(`atLeast (${min}) is more than atMost (${max})`);
+    }
     requireCompleteTrace(run);
     const count = toolCalls(run.trace).filter(c => c.name === name).length;
     const pass =
-      times === undefined || times === null ? count > 0 : count === times;
-    return pass
-      ? { pass: true }
-      : {
-          pass: false,
-          message:
-            times === undefined || times === null
-              ? `'${name}' was never called`
-              : `'${name}' was called ${count} time${count === 1 ? "" : "s"}, not ${times}`,
-          details: { calls: count },
-        };
+      (min === undefined || count >= min) &&
+      (max === undefined || count <= max);
+    if (pass) return { pass: true };
+    const expected =
+      min === max
+        ? `${min}`
+        : max === undefined
+          ? `at least ${min}`
+          : min === undefined
+            ? `at most ${max}`
+            : `${min} to ${max}`;
+    return {
+      pass: false,
+      message: `'${name}' was called ${count} time${count === 1 ? "" : "s"}, not ${expected}`,
+      details: { calls: count },
+    };
   },
 });
 
@@ -323,7 +359,8 @@ const BUILTINS: Record<string, BuiltinCheck> = {
     check: toolCalled,
     parameters: [
       primitive("name", "string"),
-      primitive("times", "number", true),
+      primitive("atLeast", "number", true),
+      primitive("atMost", "number", true),
     ],
   },
   maxCost: { check: maxCost, parameters: [primitive("usd", "number")] },
@@ -343,6 +380,7 @@ export function builtinCheckInfos(): CheckInfo[] {
     label: c.label ?? name,
     group: "Built-in",
     ...(c.description && { description: c.description }),
+    ...(c.version !== undefined && c.version > 1 && { version: c.version }),
     parameters,
   }));
 }

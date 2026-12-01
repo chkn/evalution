@@ -608,13 +608,17 @@ export function registerEvalTools(
           ({ inputs, checks } = autoBound(setting, inputs, checks));
         }
         const created = unwrap<EvalDefinition>(
-          await handleCreateEval(provider, {
-            name: args.name,
-            prompt,
-            dataset,
-            inputs,
-            checks,
-          }),
+          await handleCreateEval(
+            provider,
+            {
+              name: args.name,
+              prompt,
+              dataset,
+              inputs,
+              checks,
+            },
+            context.checksOfPrompt,
+          ),
         );
         return ok(describeEval(created, provider.id, setting));
       }),
@@ -727,13 +731,18 @@ export function registerEvalTools(
           if (args.checks) checks = proposed.checks;
         }
         const updated = unwrap<EvalDefinition>(
-          await handleUpdateEval(provider, args.evalId, {
-            ...(args.name !== undefined && { name: args.name }),
-            prompt,
-            dataset,
-            inputs,
-            checks,
-          }),
+          await handleUpdateEval(
+            provider,
+            args.evalId,
+            {
+              ...(args.name !== undefined && { name: args.name }),
+              prompt,
+              dataset,
+              inputs,
+              checks,
+            },
+            context.checksOfPrompt,
+          ),
         );
         return ok(describeEval(updated, provider.id, setting));
       }),

@@ -1107,7 +1107,7 @@ export function setupRoutes({
   app.post(
     "/api/evals/:providerId",
     evalRoute(async (provider, _params, c) =>
-      handleCreateEval(provider, await jsonBody(c)),
+      handleCreateEval(provider, await jsonBody(c), context.checksOfPrompt),
     ),
   );
 
@@ -1121,7 +1121,7 @@ export function setupRoutes({
   app.patch(
     "/api/evals/:providerId/:id",
     evalRoute(async (provider, { id }, c) =>
-      handleUpdateEval(provider, id, await jsonBody(c)),
+      handleUpdateEval(provider, id, await jsonBody(c), context.checksOfPrompt),
     ),
   );
 
