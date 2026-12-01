@@ -54,6 +54,7 @@ import {
   DatasetsIcon as DatasetsGlyph,
   EvalsIcon as EvalsGlyph,
 } from "./components/trace/icons.tsx";
+import { traceListName } from "./components/trace-groups";
 import { refetchViews } from "./components/views/views-store.ts";
 import { WelcomeWizard } from "./components/welcome/WelcomeWizard";
 import { useDatasets } from "./hooks/useDatasets";
@@ -1362,12 +1363,17 @@ function App() {
                           providerId: t.providerId,
                           traceId: t.id,
                           rootSpanId: "",
-                          label: t.name,
+                          label: traceListName(t),
                         })
                       }
                       sidebarWidth={sidebarWidth}
                       onResizeSidebar={w => sidebar.setSize("w", w)}
                       syncing={syncing.traces}
+                      onDeleted={deleted => {
+                        for (const t of deleted) {
+                          closeTabEverywhere(`trace:${t.providerId}:${t.id}`);
+                        }
+                      }}
                     />
                   )}
                   {activeSection === "datasets" && (

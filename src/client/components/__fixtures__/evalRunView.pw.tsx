@@ -3,7 +3,11 @@
 
 import { expect, test } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
-import type { EvalDefinition, EvalRun } from "../../../eval/eval-types";
+import type {
+  EvalDefinition,
+  EvalResults,
+  EvalRun,
+} from "../../../eval/eval-types";
 import { EvalRunViewHarness } from "./EvalRunViewHarness";
 
 const RUN: EvalRun = {
@@ -29,10 +33,15 @@ const RUN: EvalRun = {
 };
 
 /**
- * Serves `run`, with no results and no other runs, and records the path of
+ * Serves `run` with `results` and no other runs, and records the path of
  * every DELETE — answered with `deleteStatus`.
  */
-async function mockRun(page: Page, run: EvalRun, deleteStatus = 204) {
+async function mockRun(
+  page: Page,
+  run: EvalRun,
+  deleteStatus = 204,
+  results: EvalResults = { rows: [], checks: [] },
+) {
   const deletes: string[] = [];
   await page.route(`**/api/eval-runs/local-evals/${run.id}`, route => {
     if (route.request().method() === "DELETE") {
@@ -44,7 +53,7 @@ async function mockRun(page: Page, run: EvalRun, deleteStatus = 204) {
     return route.fulfill({
       json: {
         run,
-        results: { rows: [], checks: [] },
+        results,
         running: run.status === "running",
       },
     });
@@ -127,4 +136,55 @@ test("a failed delete leaves the run open, with the error shown", async ({
   await expect(component.locator(".pg-exec-error")).toContainText("disk full");
   await expect(del).toBeEnabled();
   expect(deleted).toBe(0);
+});
+
+test("selecting an errored row shows its whole error below, as a check result's message is", async ({
+  mount,
+  page,
+}) => {
+  const error =
+    "Resource 'siblings (db.ts#seededTaskListing)': create() failed — Failed query: select 1\n" +
+    "Caused by: D1_ERROR: storage operation exceeded timeout";
+  await mockRun(
+    page,
+    {
+      ...RUN,
+      total: 1,
+      definition: {
+        ...RUN.definition,
+        checks: [
+          { id: "c1", uri: "checks.ts#a", args: {} },
+          { id: "c2", uri: "checks.ts#b", args: {} },
+        ],
+      },
+    },
+    204,
+    {
+      rows: [
+        {
+          runId: "run_1",
+          armId: "a0",
+          rowId: "r1",
+          sample: 0,
+          rowIndex: 11,
+          rowCells: {},
+          status: "error",
+          error,
+        },
+      ],
+      checks: [],
+    },
+  );
+  const component = await mount(
+    <EvalRunViewHarness providerId="local-evals" runId="run_1" />,
+  );
+  const cell = component.locator(".eval-cell-error");
+  await expect(component.locator(".eval-cell-detail")).toHaveCount(0);
+
+  await cell.click();
+  await expect(cell).toHaveClass(/eval-cell-selected/);
+  const detail = component.locator(".eval-cell-detail");
+  await expect(detail.locator(".eval-arm-label")).toHaveText("Row 12 · error");
+  // The whole message, line breaks and all.
+  expect(await detail.locator(".eval-cell-message").innerText()).toBe(error);
 });

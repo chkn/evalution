@@ -34,6 +34,7 @@ import {
   type EditableBase,
   primitiveBase,
 } from "../../shared/dataset-cells";
+import { previewCell, previewPropValue } from "../../shared/dataset-preview";
 import type {
   DatasetField,
   DatasetRow,
@@ -47,7 +48,6 @@ import {
   type LayoutSlot,
   reorderVisible,
 } from "./dataset-columns";
-import { previewCell, previewPropValue } from "./dataset-preview";
 import { DISCLOSURE_COLLAPSED, DISCLOSURE_EXPANDED } from "./grid-sprites";
 
 /** One column of the dataset table. */
@@ -766,26 +766,6 @@ export function cellView(
       return inputView(found);
     }
   }
-}
-
-/**
- * What names `row` when `path` is the dataset's row label: the value there,
- * a string as itself rather than quoted, or `undefined` when the row has
- * nothing there to name it by.
- */
-export function rowLabelText(
-  row: DatasetRow,
-  path: ColumnPath,
-): string | undefined {
-  const found = readColumnPath(row, path);
-  if (typeof found === "string") return undefined;
-  if (found.kind === "value" && found.value.kind === "primitive") {
-    const { value } = found.value;
-    return value === undefined || value === null || value === ""
-      ? undefined
-      : String(value);
-  }
-  return previewCell(found);
 }
 
 /** Fetches `limit` rows starting at `offset`. */

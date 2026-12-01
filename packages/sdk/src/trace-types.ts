@@ -421,6 +421,12 @@ export interface TraceEvalRun {
   armId: string;
   /** That arm's label: the version it ran, as the run view names it. */
   armLabel: string;
+  /**
+   * What the dataset's row label read in the row that produced the trace,
+   * when it ran — the trace list names the trace by it. Absent when the
+   * dataset had no row label, or the row had nothing there.
+   */
+  rowLabel?: string;
 }
 
 /**

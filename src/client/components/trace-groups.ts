@@ -23,6 +23,15 @@ export type TraceListItem = TraceSummary & {
 };
 
 /**
+ * What the trace list calls `item`: a trace an eval run produced by what its
+ * dataset's row label read in the row, any other trace or group by its name.
+ */
+export function traceListName(item: TraceListItem): string {
+  if (item.children || item.group) return item.name;
+  return item.evalRun?.rowLabel ?? item.name;
+}
+
+/**
  * A group row standing for `traces` (non-empty): what they add up to, with
  * the traces themselves under it.
  */

@@ -15,6 +15,7 @@ import type {
   PromptProvider,
   PromptVariations,
 } from "../prompt/prompt-provider.ts";
+import { fieldPath } from "../shared/column-paths.ts";
 import type {
   ExecutionInput,
   NormalizedPrompt,
@@ -400,6 +401,32 @@ describe("EvalRunner", () => {
     const { runId, armId, armLabel, startedAt } = result!;
     expect(link).toMatchObject({ runId, armId, armLabel, startedAt });
     expect(armLabel).toBe(run.arms[0]!.label);
+  });
+
+  it("names each row's trace by what the dataset's row label read in it", async () => {
+    const { runner, evals, def, datasets, datasetId } = await setUp({
+      rows: [
+        { "0": text("cats"), "1": text("cats") },
+        { "0": text(""), "1": text("birds") },
+      ],
+    });
+    await datasets.setColumns(datasetId, [], fieldPath("0"));
+    const run = await runner.start(evals, def.id);
+    await runner.finished(run.id);
+
+    const { rows } = await evals.listResults(run.id);
+    const labelOf = (rowIndex: number) =>
+      rows.find(r => r.rowIndex === rowIndex)!;
+    expect(labelOf(0).rowLabel).toBe("cats");
+    // An empty label names the row by nothing.
+    expect(labelOf(1)).not.toHaveProperty("rowLabel");
+    const links = await evals.listTraceRuns();
+    expect(links.find(l => l.traceId === labelOf(0).traceId)?.rowLabel).toBe(
+      "cats",
+    );
+    expect(
+      links.find(l => l.traceId === labelOf(1).traceId),
+    ).not.toHaveProperty("rowLabel");
   });
 
   it("refuses to start an eval with problems, recording nothing", async () => {

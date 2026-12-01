@@ -9,6 +9,7 @@ import { type EvalTraceRun, emptyCounts } from "../../eval/eval-types.ts";
 import { MemoryTraceProvider } from "../../trace/memory-trace-provider.ts";
 import type { TraceProvider } from "../../trace/trace-provider.ts";
 import {
+  handleDeleteTraces,
   handleListTraceGroups,
   handleListTraces,
   handleTraceEvalRun,
@@ -231,5 +232,71 @@ describe("handleTraceEvalRun", () => {
     const sources = evals([LINK]);
     expect((await handleTraceEvalRun(sources, "mem", "t2")).body).toBeNull();
     expect((await handleTraceEvalRun(sources, "other", "t1")).body).toBeNull();
+  });
+});
+
+describe("handleDeleteTraces", () => {
+  async function withTraces(...ids: string[]) {
+    const traces = new MemoryTraceProvider({ id: "mem" });
+    for (const id of ids) {
+      await traces.recordSpanStart({
+        id: `${id}:root`,
+        traceId: id,
+        name: "root",
+        kind: "LLM",
+        startTime: 1,
+      });
+    }
+    return traces;
+  }
+
+  it("deletes the traces named, passing over those already gone", async () => {
+    const traces = await withTraces("t1", "t2", "t3");
+    const result = await handleDeleteTraces(new Map([["mem", traces]]), {
+      traces: [
+        { providerId: "mem", id: "t1" },
+        { providerId: "mem", id: "t3" },
+        { providerId: "mem", id: "gone" },
+      ],
+    });
+    expect(result).toEqual({ status: 200, body: { deleted: 2 } });
+    expect((await traces.getAllTraces()).map(t => t.id)).toEqual(["t2"]);
+  });
+
+  it("deletes nothing when a provider is unknown or can't delete", async () => {
+    const traces = await withTraces("t1");
+    const readOnly = { id: "ro" } as TraceProvider;
+    const providers = new Map<string, TraceProvider>([
+      ["mem", traces],
+      ["ro", readOnly],
+    ]);
+    const mine = { providerId: "mem", id: "t1" };
+    expect(
+      (
+        await handleDeleteTraces(providers, {
+          traces: [mine, { providerId: "nope", id: "x" }],
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await handleDeleteTraces(providers, {
+          traces: [mine, { providerId: "ro", id: "x" }],
+        })
+      ).status,
+    ).toBe(405);
+    expect(await traces.getAllTraces()).toHaveLength(1);
+  });
+
+  it("refuses a body without traces", async () => {
+    const providers = new Map<string, TraceProvider>();
+    for (const body of [
+      undefined,
+      {},
+      { traces: [] },
+      { traces: [{ id: 1 }] },
+    ]) {
+      expect((await handleDeleteTraces(providers, body)).status).toBe(400);
+    }
   });
 });

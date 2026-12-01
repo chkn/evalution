@@ -74,6 +74,8 @@ export const evalRowResults = sqliteTable(
     rowCells: text("row_cells").notNull(),
     /** JSON: the row's own resource instances as run, if it declared any. */
     rowResources: text("row_resources"),
+    /** What the dataset's row label read in the row as run, if anything. */
+    rowLabel: text("row_label"),
     traceProviderId: text("trace_provider_id"),
     traceId: text("trace_id"),
     version: text("version"),

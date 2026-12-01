@@ -10,6 +10,7 @@ import {
   instancePath,
 } from "../../shared/column-paths";
 import { PRIMITIVE_FIELD_TYPES } from "../../shared/dataset-fields";
+import { previewCell } from "../../shared/dataset-preview";
 import type {
   DatasetField,
   DatasetPathChild,
@@ -25,7 +26,6 @@ import {
   parameterOptionGroups,
   resourceInputGroups,
 } from "./dataset-field-options";
-import { previewCell } from "./dataset-preview";
 import { useAnchoredPopover } from "./use-anchored-popover";
 
 /** What "New field" needs to add a field to a dataset. */

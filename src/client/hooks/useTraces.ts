@@ -8,7 +8,7 @@ import type {
   TraceQuery,
   TraceSummary,
 } from "../../shared/types";
-import { getTraceGroups, getTraces } from "../api";
+import { deleteTraces, getTraceGroups, getTraces } from "../api";
 import {
   DEFAULT_TRACE_LIST_VIEW,
   parseTraceGrouping,
@@ -22,9 +22,18 @@ export interface TraceSource {
   list(query: TraceQuery): Promise<TraceSummary[]>;
   /** Those traces as the groups of a column. */
   groups(query: TraceGroupQuery): Promise<TraceGroup[]>;
+  /** Deletes traces, resolving to how many there were. */
+  delete(traces: TraceRef[]): Promise<number>;
 }
 
-const SERVER: TraceSource = { list: getTraces, groups: getTraceGroups };
+/** A trace, named across providers. */
+export type TraceRef = Pick<TraceSummary, "providerId" | "id">;
+
+const SERVER: TraceSource = {
+  list: getTraces,
+  groups: getTraceGroups,
+  delete: deleteTraces,
+};
 
 /** What the trace list shows, and the means to change it. */
 export interface TraceListing {
@@ -40,6 +49,12 @@ export interface TraceListing {
   members: Record<string, TraceSummary[] | undefined>;
   /** Fetches a group's traces into {@link members}, unless it already is. */
   loadGroup: (group: TraceGroup) => void;
+  /** Fetches a group's traces afresh, as the view lists them. */
+  listGroup: (group: TraceGroup) => Promise<TraceSummary[]>;
+  /**
+   * Deletes traces, then lists afresh. Resolves to how many there were.
+   */
+  deleteTraces: (traces: TraceRef[]) => Promise<number>;
   /**
    * The values `column` takes among the traces the search and the other
    * columns' filters match, as groups: what a filter on it can choose from.
@@ -102,7 +117,8 @@ export function useTraces(source: TraceSource = SERVER): TraceListing {
   /** Counts the listings asked for, so an answer that's been overtaken is dropped. */
   const asked = useRef(0);
 
-  const refetch = useCallback(async () => {
+  /** Lists what the view asks for now, dropping any listing it overtakes. */
+  const load = useCallback(async () => {
     const id = ++asked.current;
     const { search, filters, grouping } = viewRef.current;
     const current = sourceRef.current;
@@ -143,6 +159,30 @@ export function useTraces(source: TraceSource = SERVER): TraceListing {
     }
   }, []);
 
+  // A refetch asked for while one is in flight waits for it, and is folded
+  // into the one after it: a burst of change events (a group's traces
+  // deleted, say) lists the traces twice, not once per event.
+  const refetching = useRef<Promise<void> | undefined>(undefined);
+  const again = useRef(false);
+  const refetch = useCallback(async () => {
+    if (refetching.current) {
+      again.current = true;
+      return refetching.current;
+    }
+    const run = (async () => {
+      try {
+        do {
+          again.current = false;
+          await load();
+        } while (again.current);
+      } finally {
+        refetching.current = undefined;
+      }
+    })();
+    refetching.current = run;
+    return run;
+  }, [load]);
+
   const setView = useCallback(
     (next: TraceListView) => {
       viewRef.current = next;
@@ -159,9 +199,9 @@ export function useTraces(source: TraceSource = SERVER): TraceListing {
       } catch {
         /* ignore */
       }
-      void refetch();
+      void load();
     },
-    [refetch],
+    [load],
   );
 
   const loadGroup = useCallback((group: TraceGroup) => {
@@ -184,6 +224,25 @@ export function useTraces(source: TraceSource = SERVER): TraceListing {
       });
   }, []);
 
+  const listGroup = useCallback(async (group: TraceGroup) => {
+    const { search, filters } = viewRef.current;
+    return newestFirst(
+      await sourceRef.current.list({
+        search,
+        filters: [...filters, group.filter],
+      }),
+    );
+  }, []);
+
+  const deleteTraces = useCallback(
+    async (refs: TraceRef[]) => {
+      const deleted = await sourceRef.current.delete(refs);
+      await refetch();
+      return deleted;
+    },
+    [refetch],
+  );
+
   const facets = useCallback<TraceListing["facets"]>(column => {
     const { search, filters } = viewRef.current;
     return sourceRef.current.groups({
@@ -203,6 +262,8 @@ export function useTraces(source: TraceSource = SERVER): TraceListing {
     groups,
     members,
     loadGroup,
+    listGroup,
+    deleteTraces,
     facets,
     view,
     setView,

@@ -518,6 +518,25 @@ export async function deleteTrace(
   await throwIfError(res);
 }
 
+/**
+ * Deletes traces of any providers, with their spans and annotations, all at
+ * once. Resolves to how many there were: traces already gone are passed over.
+ */
+export async function deleteTraces(
+  traces: readonly { providerId: string; id: string }[],
+): Promise<number> {
+  const res = await fetch("/api/traces", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      traces: traces.map(({ providerId, id }) => ({ providerId, id })),
+    }),
+  });
+  await throwIfError(res);
+  const { deleted } = await res.json();
+  return deleted;
+}
+
 /** Options for {@link getTrace}'s "wait for a freshly-started trace" polling. */
 export interface GetTraceOptions {
   /** Aborts the in-flight request and stops polling. */

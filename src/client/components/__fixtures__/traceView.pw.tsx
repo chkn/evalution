@@ -1019,6 +1019,48 @@ test("links a trace from an eval run to that run even with no check results", as
     .toEqual([["e1", { id: "r1", startedAt: 5000 }, "Answers"]]);
 });
 
+test("names a trace no eval run made by its own name", async ({
+  mount,
+  page,
+}) => {
+  await mockTraceApi(page);
+  await page.route("**/api/traces/*/*/check-results", route =>
+    route.fulfill({ json: [] }),
+  );
+  const name = (await mount(<TraceViewHarness />)).locator(".trace-view-name");
+  await expect(name).toHaveText("test run");
+  await expect(name).not.toHaveAttribute("title");
+});
+
+test("names a trace from an eval run by its row label, keeping its own name as the tooltip", async ({
+  mount,
+  page,
+}) => {
+  await mockTraceApi(page);
+  await page.route("**/api/traces/*/*/check-results", route =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/traces/p1/t1/eval-run", route =>
+    route.fulfill({
+      json: {
+        providerId: "e1",
+        evalId: "eval",
+        evalName: "Answers",
+        runId: "r1",
+        startedAt: 5000,
+        armId: "a1",
+        armLabel: "Working tree",
+        rowLabel: "Web site",
+      },
+    }),
+  );
+  const labelled = (await mount(<TraceViewHarness />)).locator(
+    ".trace-view-name",
+  );
+  await expect(labelled).toHaveText("Web site");
+  await expect(labelled).toHaveAttribute("title", "test run");
+});
+
 test("deletes the trace from the inline header button once confirmed, then reports it deleted", async ({
   mount,
   page,

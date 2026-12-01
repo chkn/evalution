@@ -31,5 +31,14 @@ export const bundledMigrations: MigrationMeta[] = [
     "sql": [
       "-- SPDX\u002DLicense-Identifier: AGPL-3.0-only\n-- Copyright (c) 2026 Alexander Corrado\n\nALTER TABLE `eval_row_results` ADD `row_resources` text;"
     ]
+  },
+  {
+    "name": "20261130213005_eval_row_label",
+    "hash": "12e37a06efa4bfc5f741f372e474ffb260f1dcee9af03be919db8c555a705927",
+    "folderMillis": 1796074205000,
+    "bps": true,
+    "sql": [
+      "-- SPDX\u002DLicense-Identifier: AGPL-3.0-only\n-- Copyright (c) 2026 Alexander Corrado\n\nALTER TABLE `eval_row_results` ADD `row_label` text;"
+    ]
   }
 ];

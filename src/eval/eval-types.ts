@@ -195,6 +195,11 @@ export interface EvalRowResult {
   /** The row's cells as they were run — readable after the row is deleted. */
   rowCells: Record<string, ExecutionInput>;
   /**
+   * What the dataset's row label read in the row when it ran, if the dataset
+   * had one and the row had something there.
+   */
+  rowLabel?: string;
+  /**
    * The row's own resource instances as they were run, receipts stripped —
    * what `rowCells`' `instance` references named then, however the row has
    * changed since. See `specs/resource-instances.md` §C.

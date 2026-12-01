@@ -939,3 +939,141 @@ test.describe("search, filters and grouping", () => {
     await expect(component.locator(".trace-table-row")).toHaveCount(4);
   });
 });
+
+test.describe("deleting traces", () => {
+  const trace = (
+    id: string,
+    fields: Partial<TraceSummary> = {},
+  ): TraceSummary => ({
+    id,
+    providerId: "p1",
+    name: `run ${id}`,
+    startTime: 1_757_336_000_000,
+    endTime: 1_757_336_000_500,
+    status: "ok",
+    spanCount: 1,
+    annotationCounts: { issue: 0, good: 0, note: 0 },
+    environment: "production",
+    ...fields,
+  });
+  const evalRun = {
+    providerId: "ev",
+    evalId: "e1",
+    evalName: "Answers eval",
+    runId: "r1",
+    startedAt: 1_757_336_000_000,
+    armId: "a1",
+    armLabel: "Working tree",
+  };
+  const TRACES: TraceSummary[] = [
+    trace("solo", { model: "claude", startTime: 1_757_400_000_000 }),
+    trace("cats", {
+      model: "gpt-5",
+      evalRun: { ...evalRun, rowLabel: "Cats" },
+    }),
+    trace("dogs", { model: "gpt-5", evalRun }),
+  ];
+
+  /** Accepts the next confirm, recording what it asked. */
+  const acceptConfirm = (page: Page) => {
+    const asked: string[] = [];
+    page.once("dialog", dialog => {
+      asked.push(dialog.message());
+      void dialog.accept();
+    });
+    return asked;
+  };
+
+  for (const [layout, width, rowClass] of [
+    ["cards", 260, ".trace-list-row"],
+    ["table", 420, ".trace-table-row"],
+  ] as const) {
+    test(`${layout}: a row's delete button shows on hover and deletes its trace`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      const component = await mount(<TraceListHarness traces={TRACES} />);
+      const rows = component.locator(rowClass);
+      const solo = rows.filter({ hasText: "run solo" });
+      const button = solo.getByRole("button", { name: /^Delete/ });
+
+      await expect(button).toBeHidden();
+      await solo.hover();
+      await expect(button).toBeVisible();
+
+      const asked = acceptConfirm(page);
+      await button.click();
+      await expect(rows.filter({ hasText: "run solo" })).toHaveCount(0);
+      expect(asked).toEqual(["Delete “run solo”? This can't be undone."]);
+      await expect(component.getByTestId("deleted")).toHaveText("solo");
+      // Deleting doesn't select the row.
+      await expect(component.locator(`${rowClass}-selected`)).toHaveCount(0);
+    });
+  }
+
+  test("an eval run's traces are named by their row label, and its group deletes them all", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 420, height: 700 });
+    const component = await mount(<TraceListHarness traces={TRACES} />);
+    const rows = component.locator(".trace-table-row");
+    const group = rows.filter({ hasText: "Answers eval" });
+
+    await group.click();
+    await expect(
+      component.locator(".trace-table-row-child .trace-list-name"),
+    ).toHaveText(["Cats", "run dogs"]);
+
+    await group.hover();
+    const asked = acceptConfirm(page);
+    await group.getByRole("button", { name: /^Delete/ }).click();
+    await expect(rows).toHaveCount(1);
+    // The group stays as it was: the click on its button didn't toggle it.
+    expect(asked).toEqual([
+      "Delete the 2 traces in “Answers eval”? This can't be undone.",
+    ]);
+    await expect(component.getByTestId("deleted")).toHaveText("cats,dogs");
+  });
+
+  test("dismissing the confirm deletes nothing", async ({ mount, page }) => {
+    await page.setViewportSize({ width: 420, height: 700 });
+    const component = await mount(<TraceListHarness traces={TRACES} />);
+    const solo = component
+      .locator(".trace-table-row")
+      .filter({ hasText: "run solo" });
+    page.once("dialog", dialog => void dialog.dismiss());
+    await solo.hover();
+    await solo.getByRole("button", { name: /^Delete/ }).click();
+    await expect(component.getByTestId("deleted")).toHaveText("");
+    await expect(solo).toHaveCount(1);
+  });
+
+  test("a column's group deletes its traces without being expanded", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 420, height: 700 });
+    const component = await mount(<TraceListHarness traces={TRACES} />);
+    await component.getByTitle("Group by").click();
+    await page.getByRole("menuitemradio", { name: "Model" }).click();
+
+    const groups = component.locator(".trace-table-row-group");
+    // Newest first: claude's trace is the newer.
+    await expect(groups.locator(".trace-list-name")).toHaveText([
+      "claude",
+      "gpt-5",
+    ]);
+    const gpt = groups.filter({ hasText: "gpt-5" });
+    await gpt.hover();
+    const asked = acceptConfirm(page);
+    await gpt.getByRole("button", { name: /^Delete/ }).click();
+
+    await expect(groups.locator(".trace-list-name")).toHaveText(["claude"]);
+    expect(asked).toEqual([
+      "Delete the 2 traces in “gpt-5”? This can't be undone.",
+    ]);
+    await expect(component.getByTestId("deleted")).toHaveText("cats,dogs");
+  });
+});

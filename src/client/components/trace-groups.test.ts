@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { TraceEvalRun, TraceSummary } from "../../shared/types";
-import { groupTraces } from "./trace-groups";
+import { groupTraces, traceListName } from "./trace-groups";
 
 const run = (runId: string): TraceEvalRun => ({
   providerId: "ev",
@@ -164,5 +164,20 @@ describe("groupTraces", () => {
         "playground:p1",
       ]);
     });
+  });
+});
+
+describe("traceListName", () => {
+  it("names an eval run's trace by its row label, if it has one", () => {
+    const labelled = { ...run("r1"), rowLabel: "Web site" };
+    expect(traceListName(trace("a", { evalRun: labelled }))).toBe("Web site");
+    expect(traceListName(trace("b", { evalRun: run("r1") }))).toBe("b");
+    expect(traceListName(trace("c"))).toBe("c");
+  });
+
+  it("names a run's group by the eval, not its first trace's row label", () => {
+    const evalRun = { ...run("r1"), rowLabel: "Web site" };
+    const [group] = groupTraces([trace("a", { evalRun })]);
+    expect(traceListName(group!)).toBe("Answers");
   });
 });

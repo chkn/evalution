@@ -256,6 +256,73 @@ export async function handleDeleteTrace(
   }
 }
 
+/** A trace named across providers, as {@link handleDeleteTraces} takes them. */
+interface TraceRef {
+  providerId: string;
+  id: string;
+}
+
+/** Whether `value` is a {@link TraceRef}. */
+function isTraceRef(value: unknown): value is TraceRef {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as TraceRef).providerId === "string" &&
+    typeof (value as TraceRef).id === "string"
+  );
+}
+
+/**
+ * `DELETE /api/traces` — body `{ traces: { providerId, id }[] }`: deletes
+ * those traces, with their spans and annotations, and answers `{ deleted }`,
+ * how many there were — a trace already gone is passed over. Nothing is
+ * deleted unless every trace's provider is known and can delete.
+ */
+export async function handleDeleteTraces(
+  providers: ReadonlyMap<string, TraceProvider>,
+  body: unknown,
+): Promise<HandlerResult> {
+  const refs =
+    typeof body === "object" && body !== null
+      ? (body as { traces?: unknown }).traces
+      : undefined;
+  if (!Array.isArray(refs) || refs.length === 0 || !refs.every(isTraceRef)) {
+    return errorResult(
+      400,
+      "body must be { traces: { providerId, id }[] }, not empty",
+    );
+  }
+  const byProvider = new Map<TraceProvider, Set<string>>();
+  for (const { providerId, id } of refs) {
+    const provider = providers.get(providerId);
+    if (!provider) return errorResult(404, "Trace provider not found");
+    if (!provider.deleteTrace) {
+      return errorResult(
+        405,
+        "This trace provider does not support deleting traces",
+      );
+    }
+    byProvider.set(provider, (byProvider.get(provider) ?? new Set()).add(id));
+  }
+  try {
+    const counts = await Promise.all(
+      Array.from(byProvider, async ([provider, ids]) => {
+        let deleted = 0;
+        for (const id of ids) {
+          if (await provider.deleteTrace!(id)) deleted++;
+        }
+        return deleted;
+      }),
+    );
+    return {
+      status: 200,
+      body: { deleted: counts.reduce((a, b) => a + b, 0) },
+    };
+  } catch (error: any) {
+    return errorResult(500, error.message);
+  }
+}
+
 /**
  * `POST /api/trace-providers/:providerId/query` — body `{ sql, maxRows? }`:
  * one read-only SQL query against the provider's store, written against

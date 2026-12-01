@@ -46,6 +46,7 @@ import {
   columnPathId,
   pathField,
 } from "../../shared/column-paths";
+import { rowLabelText } from "../../shared/dataset-preview";
 import type {
   Dataset,
   DatasetField,
@@ -137,7 +138,6 @@ import {
   paneTarget,
   parseDatasetLayout,
   RowPager,
-  rowLabelText,
   serializeDatasetLayout,
 } from "./dataset-grid";
 import { datasetInputSources, duplicateRow } from "./dataset-row-editing";

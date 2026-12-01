@@ -7,7 +7,12 @@
  * its export name — the part of its `uri` after `#`.
  */
 
-import type { ExecutionInput, PropValue } from "../../shared/types";
+import {
+  type ColumnPath,
+  type PathRow,
+  readColumnPath,
+} from "./column-paths.ts";
+import type { ExecutionInput, PropValue } from "./types.ts";
 
 /** How long a preview may get before it's cut with an ellipsis. */
 const MAX_PREVIEW = 60;
@@ -111,4 +116,24 @@ export function propValueToJson(value: PropValue): unknown {
     default:
       return previewPropValue(value);
   }
+}
+
+/**
+ * What names `row` when `path` is its dataset's row label: the value there,
+ * a string as itself rather than quoted, or `undefined` when the row has
+ * nothing there to name it by.
+ */
+export function rowLabelText(
+  row: PathRow,
+  path: ColumnPath,
+): string | undefined {
+  const found = readColumnPath(row, path);
+  if (typeof found === "string") return undefined;
+  if (found.kind === "value" && found.value.kind === "primitive") {
+    const { value } = found.value;
+    return value === undefined || value === null || value === ""
+      ? undefined
+      : String(value);
+  }
+  return previewCell(found);
 }

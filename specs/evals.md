@@ -461,6 +461,7 @@ eval_runs          id PK, eval_id → evals ON DELETE CASCADE,
                    start_version, dirty, status, drifted, concurrency, started_at, ended_at
 eval_row_results   run_id → eval_runs ON DELETE CASCADE, arm_id, row_id, sample,
                    row_cells JSON,            -- the row as run
+                   row_label,                 -- what the dataset's row label read in it then
                    trace_provider_id, trace_id, version, variation,
                    status, error, cost_usd, duration_ms, trace_incomplete
                    PK (run_id, arm_id, row_id, sample)
@@ -517,7 +518,9 @@ eval_check_results run_id, arm_id, row_id, sample, check_id,
   and are editable. Check results are machine output tied to a run. Mixing them makes both harder
   to trust. Each run's checks sit under a heading that names the eval and version and links to the
   run. A run collapses to that heading and a count per outcome. Which runs are collapsed is
-  remembered, in the browser, for the last 50 traces opened.
+  remembered, in the browser, for the last 50 traces opened. A trace an eval run made is named,
+  here and in the trace list, by what its dataset's row label (`datasets.md` §Q) read in the row
+  when it ran, with the trace's own name as the tooltip.
 
 **Wire.** `GET /api/eval-providers`, `GET|POST /api/evals`, `GET|PATCH|DELETE /api/evals/:p/:id`,
 `POST /api/evals/:p/:id/runs` (body: `{ arms, concurrency, rowIds }`), `GET /api/evals/:p/:id/runs`,

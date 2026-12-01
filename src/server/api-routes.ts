@@ -85,6 +85,7 @@ import { streamTrace } from "./handlers/trace-stream.ts";
 import {
   answerTraceQuery,
   handleDeleteTrace,
+  handleDeleteTraces,
   handleGetTrace,
   handleGetTraceQuerySchema,
   handleListTraceGroups,
@@ -805,6 +806,17 @@ export function setupRoutes({
     "/api/traces/:providerId/:id",
     traceRoute((provider, { id }) =>
       handleGetTrace(provider, id, resolveSpanPrompt),
+    ),
+  );
+
+  // DELETE /api/traces - Delete traces of any providers: `{ traces: { providerId, id }[] }`
+  app.delete("/api/traces", async c =>
+    relay(
+      c,
+      await handleDeleteTraces(
+        traceProviders,
+        await c.req.json().catch(() => undefined),
+      ),
     ),
   );
 

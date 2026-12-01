@@ -9,11 +9,17 @@ import type {
   NormalizedPrompt,
   PromptID,
   RunResources,
+  TraceEvalRun,
   TraceLiveEvent,
 } from "../../shared/types";
 import { ViewChannel } from "../../views/host.ts";
 import { traceSurface } from "../../views/surfaces/trace.ts";
-import { deleteTrace, getTrace, subscribeTraceEvents } from "../api";
+import {
+  deleteTrace,
+  getTrace,
+  getTraceEvalRun,
+  subscribeTraceEvents,
+} from "../api";
 import { useAnnotations } from "../hooks/useAnnotations.ts";
 import { traceLink } from "../trace-link.ts";
 import { AddToDatasetMenu, isInAddToDatasetMenu } from "./AddToDatasetMenu";
@@ -114,6 +120,29 @@ function initialTab(): MainTab {
     : "conversation";
 }
 
+/**
+ * The eval run that produced a trace, looked up again whenever `version` is
+ * bumped for an eval change: `undefined` while unknown, or if none did.
+ */
+function useTraceEvalRun(
+  providerId: string,
+  traceId: string,
+  version: number | undefined,
+): TraceEvalRun | undefined {
+  const [evalRun, setEvalRun] = useState<TraceEvalRun | undefined>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch on eval changes too.
+  useEffect(() => {
+    let cancelled = false;
+    getTraceEvalRun(providerId, traceId)
+      .then(run => !cancelled && setEvalRun(run))
+      .catch(() => !cancelled && setEvalRun(undefined));
+    return () => {
+      cancelled = true;
+    };
+  }, [providerId, traceId, version]);
+  return evalRun;
+}
+
 function TraceView({
   providerId,
   traceId,
@@ -132,6 +161,7 @@ function TraceView({
     initialSpanId ?? null,
   );
   const [error, setError] = useState<string | null>(null);
+  const evalRun = useTraceEvalRun(providerId, traceId, evalVersion);
   const [chosenTab, setChosenTab] = useState<MainTab>(initialTab);
   const chooseTab = (tab: MainTab) => {
     setChosenTab(tab);
@@ -285,6 +315,9 @@ function TraceView({
     );
   }
 
+  // An eval run's trace is named, as the trace list names it, by what its
+  // dataset's row label read in the row.
+  const traceName = evalRun?.rowLabel ?? state.trace.name;
   const totalDuration = Math.max(1, window.end - window.start);
   const usage = summarizeUsage(state.spans);
   const costBreakdown = computeCostBreakdown(usage);
@@ -301,7 +334,7 @@ function TraceView({
   const handleDelete = async () => {
     if (
       !globalThis.confirm(
-        `Delete “${state.trace!.name}” and its ${state.spans.length} span${state.spans.length === 1 ? "" : "s"}? This can't be undone.`,
+        `Delete “${traceName}” and its ${state.spans.length} span${state.spans.length === 1 ? "" : "s"}? This can't be undone.`,
       )
     )
       return;
@@ -457,7 +490,14 @@ function TraceView({
             <span
               className={`trace-status-dot trace-status-${state.trace.status}`}
             />
-            <span className="trace-view-name">{state.trace.name}</span>
+            <span
+              className="trace-view-name"
+              title={
+                traceName === state.trace.name ? undefined : state.trace.name
+              }
+            >
+              {traceName}
+            </span>
           </div>
           <div className="trace-view-header-actions">
             <div className="trace-view-header-actions-full">
@@ -574,6 +614,7 @@ function TraceView({
       <TraceCheckResults
         providerId={providerId}
         traceId={traceId}
+        evalRun={evalRun}
         version={evalVersion}
         onOpenRun={onOpenEvalRun}
       />

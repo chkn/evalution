@@ -2,14 +2,14 @@
 // Copyright (c) 2026 Alexander Corrado
 
 import { describe, expect, it } from "vitest";
-import type { ExecutionInput } from "../../shared/types";
 import {
   previewCell,
   previewPropValue,
   propValueToJson,
   resourceName,
   UNSUPPORTED_PREVIEW,
-} from "./dataset-preview";
+} from "./dataset-preview.ts";
+import type { ExecutionInput } from "./types.ts";
 
 describe("previewPropValue", () => {
   it("quotes strings and shows other primitives plainly", () => {

@@ -565,12 +565,30 @@ class LeaseResetLocks {
  * error is whatever the author's code happened to throw — `Cannot read
  * properties of undefined` — with nothing tying it to a resource, and the
  * stack (kept as `cause`) is only in the server log.
+ *
+ * The message carries the error's causes too: a library that wraps a driver's
+ * error (Drizzle's `Failed query: …`) often says only what it was doing, and
+ * leaves why it failed to the cause — which would otherwise reach no one but
+ * the server log either.
  */
 function resourceFailure(label: string, phase: string, err: unknown): Error {
-  const message = err instanceof Error ? err.message : String(err);
-  return new Error(`Resource '${label}': ${phase} failed — ${message}`, {
-    cause: err,
-  });
+  return new Error(
+    `Resource '${label}': ${phase} failed — ${messageWithCauses(err)}`,
+    { cause: err },
+  );
+}
+
+/** `err`'s message, then each cause's on a `Caused by:` line, stopping at a loop. */
+function messageWithCauses(err: unknown): string {
+  const lines: string[] = [];
+  const seen = new Set<unknown>();
+  for (let e: unknown = err; e !== undefined && !seen.has(e); ) {
+    seen.add(e);
+    const message = e instanceof Error ? e.message : String(e);
+    lines.push(lines.length === 0 ? message : `Caused by: ${message}`);
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  return lines.join("\n");
 }
 
 /**

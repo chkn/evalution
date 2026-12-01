@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TraceSummary, VariationInfo } from "../../shared/types";
 import { lookupVariations } from "../api";
-import type { TraceListing } from "../hooks/useTraces";
+import type { TraceListing, TraceRef } from "../hooks/useTraces";
 import {
   type SummaryColumn,
   SummaryList,
@@ -26,7 +26,12 @@ import {
   formatTimestampCompact,
   formatTokenCount,
 } from "./trace/format.ts";
-import { ColumnsIcon, GrabHandleIcon, SearchIcon } from "./trace/icons.tsx";
+import {
+  ColumnsIcon,
+  GrabHandleIcon,
+  SearchIcon,
+  TrashIcon,
+} from "./trace/icons.tsx";
 import { traceColumnIcon } from "./trace-column-icon";
 import {
   DEFAULT_TRACE_COLUMNS,
@@ -44,6 +49,7 @@ import {
   columnGroupItems,
   groupTraces,
   type TraceListItem,
+  traceListName,
 } from "./trace-groups";
 import { setColumnFilter, TRACE_COLUMN_LABELS } from "./trace-list-view";
 import { useAnchoredPopover } from "./use-anchored-popover";
@@ -155,16 +161,22 @@ interface TraceListProps {
   onResizeSidebar: (width: number) => void;
   /** The trace database is being brought into the project's sync. */
   syncing?: boolean;
+  /** Called with the traces a row's delete button deleted. */
+  onDeleted?: (traces: TraceRef[]) => void;
 }
+
+const plural = (count: number, noun: string) =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** A row's tooltip: a trace's name, or what a group gathers. */
 function groupTitle(item: TraceListItem): string {
   const { children, group } = item;
-  if (group) {
-    return `${item.name} — ${group.count} trace${group.count === 1 ? "" : "s"}`;
+  if (group) return `${item.name} — ${plural(group.count, "trace")}`;
+  if (!children) {
+    const name = traceListName(item);
+    return name === item.name ? name : `${name} — ${item.name}`;
   }
-  if (!children) return item.name;
-  const count = `${children.length} ${item.evalRun ? "trace" : "run"}${children.length === 1 ? "" : "s"}`;
+  const count = plural(children.length, item.evalRun ? "trace" : "run");
   return item.evalRun
     ? `${item.name} — eval run started ${formatTimestampCompact(item.evalRun.startedAt)}, ${count}`
     : `Playground — ${count}`;
@@ -280,6 +292,57 @@ function useVariationLookups(
   return variations;
 }
 
+/**
+ * A row's delete button: deletes its trace, or every trace in its group —
+ * those the list shows under it, fetched first for a column's group — once
+ * the user confirms.
+ */
+function DeleteRowButton({
+  item,
+  listing,
+  onDeleted,
+}: {
+  item: TraceListItem;
+  listing: TraceListing;
+  onDeleted?: (traces: TraceRef[]) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const count = item.group?.count ?? item.children?.length;
+  const what =
+    count === undefined
+      ? `“${traceListName(item)}”`
+      : `the ${plural(count, "trace")} in “${item.name}”`;
+
+  const remove = async () => {
+    if (!globalThis.confirm(`Delete ${what}? This can't be undone.`)) return;
+    setBusy(true);
+    try {
+      const traces = item.group
+        ? await listing.listGroup(item.group)
+        : (item.children ?? [item]);
+      if (traces.length > 0) await listing.deleteTraces(traces);
+      onDeleted?.(traces);
+    } catch (err: any) {
+      globalThis.alert(`Could not delete ${what}: ${err.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="summary-row-action"
+      title={count === undefined ? "Delete trace" : "Delete these traces"}
+      aria-label={`Delete ${what}`}
+      disabled={busy}
+      onClick={() => void remove()}
+    >
+      <TrashIcon />
+    </button>
+  );
+}
+
 function TraceList({
   listing,
   selectedTraceKey,
@@ -287,6 +350,7 @@ function TraceList({
   sidebarWidth,
   onResizeSidebar,
   syncing = false,
+  onDeleted,
 }: TraceListProps) {
   const [columns, setColumns] = useState<TraceColumnState[]>(loadColumnState);
   const variations = useVariationLookups(listing, columns);
@@ -425,13 +489,16 @@ function TraceList({
       items={items}
       columns={visibleColumns}
       itemKey={traceKey}
-      itemName={t => t.name}
+      itemName={traceListName}
       itemTitle={groupTitle}
       itemChildren={t => t.children}
       itemGroupCount={t => t.group?.count}
       onExpandGroup={t => t.group && loadGroup(t.group)}
       itemMarker={t => (
         <span className={`trace-status-dot trace-status-${t.status}`} />
+      )}
+      itemActions={t => (
+        <DeleteRowButton item={t} listing={listing} onDeleted={onDeleted} />
       )}
       selectedKey={selectedTraceKey}
       onSelect={onSelect}

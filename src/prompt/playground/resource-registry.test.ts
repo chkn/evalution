@@ -1562,6 +1562,49 @@ describe("failures in author-written resource code", () => {
     expect((error.cause as Error).message).toBe("boom");
   });
 
+  it("includes the error's causes, which a wrapping library leaves out of its message", async () => {
+    const { registry: reg } = registry({
+      [p("x.playground.ts")]: `${importHelper}
+        export const broken = resource({
+          create: () => {
+            const driver = new Error("D1_ERROR: storage operation exceeded timeout");
+            throw new Error("Failed query: select 1", { cause: driver });
+          },
+        });`,
+    });
+
+    const error = (await acquireUri(
+      reg.lease(),
+      "x.playground.ts#broken",
+    ).catch(e => e)) as Error;
+    expect(error.message).toBe(
+      "Resource 'broken (x.playground.ts#broken)': create() failed — Failed query: select 1\n" +
+        "Caused by: D1_ERROR: storage operation exceeded timeout",
+    );
+  });
+
+  it("stops at a cause chain that loops", async () => {
+    const { registry: reg } = registry({
+      [p("x.playground.ts")]: `${importHelper}
+        export const broken = resource({
+          create: () => {
+            const a = new Error("a");
+            const b = new Error("b", { cause: a });
+            a.cause = b;
+            throw a;
+          },
+        });`,
+    });
+
+    const error = (await acquireUri(
+      reg.lease(),
+      "x.playground.ts#broken",
+    ).catch(e => e)) as Error;
+    expect(error.message).toBe(
+      "Resource 'broken (x.playground.ts#broken)': create() failed — a\nCaused by: b",
+    );
+  });
+
   it("names the resource when reset() throws", async () => {
     const { registry: reg } = registry({
       [p("x.playground.ts")]: `${importHelper}

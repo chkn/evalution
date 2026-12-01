@@ -52,6 +52,12 @@ interface SummaryListProps<T> {
   /** Shown before the name, e.g. a trace's status dot. */
   itemMarker?: (item: T) => ReactNode;
   /**
+   * Buttons at the end of a row's name, shown while the row is hovered or
+   * holds focus: a trace's delete button, say. A click on one neither
+   * selects the row nor toggles its group.
+   */
+  itemActions?: (item: T) => ReactNode;
+  /**
    * The items grouped under `item`, making it a group: a row that expands
    * (collapsed at first) to show them, indented, rather than being selected.
    * `undefined` for an ordinary item.
@@ -153,10 +159,12 @@ function RowLabel<T>({
   row,
   itemName,
   itemMarker,
+  itemActions,
 }: {
   row: ListRow<T>;
   itemName: (item: T) => string;
   itemMarker?: (item: T) => ReactNode;
+  itemActions?: (item: T) => ReactNode;
 }) {
   if (row.placeholder) {
     return <span className="trace-list-name">Loading…</span>;
@@ -172,6 +180,14 @@ function RowLabel<T>({
       {itemMarker?.(row.item)}
       <span className="trace-list-name">{itemName(row.item)}</span>
       {group && <span className="trace-list-group-count">{row.count}</span>}
+      {itemActions && (
+        <span
+          className="summary-row-actions"
+          onClick={e => e.stopPropagation()}
+        >
+          {itemActions(row.item)}
+        </span>
+      )}
     </>
   );
 }
@@ -273,6 +289,7 @@ export function SummaryList<T>({
   itemName,
   itemTitle = itemName,
   itemMarker,
+  itemActions,
   itemChildren,
   itemGroupCount,
   onExpandGroup,
@@ -415,6 +432,7 @@ export function SummaryList<T>({
                     row={row}
                     itemName={itemName}
                     itemMarker={itemMarker}
+                    itemActions={itemActions}
                   />
                 </div>
                 <div className="trace-list-row-meta">
@@ -494,6 +512,7 @@ export function SummaryList<T>({
                         row={row}
                         itemName={itemName}
                         itemMarker={itemMarker}
+                        itemActions={itemActions}
                       />
                     </div>
                   </td>

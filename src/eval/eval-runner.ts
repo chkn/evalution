@@ -32,6 +32,7 @@ import type {
 } from "../prompt/prompt-provider.ts";
 import { runPrompt } from "../server/run-prompt.ts";
 import { stripReceipts } from "../shared/dataset-cells.ts";
+import { rowLabelText } from "../shared/dataset-preview.ts";
 import { evalProblems, unboundRequired } from "../shared/eval-problems.ts";
 import type { NormalizedPrompt, PromptRef } from "../shared/types.ts";
 import { CheckScope } from "../trace/check-scope.ts";
@@ -129,6 +130,8 @@ interface Job {
   arm: EvalArm & { ref: PromptRef };
   row: DatasetRow;
   rowIndex: number;
+  /** What the dataset's row label reads in `row`, if anything. */
+  rowLabel?: string;
 }
 
 /** A run in flight. */
@@ -147,8 +150,8 @@ interface ActiveRun {
   finished: Promise<void>;
   /** The eval's name as the run started with it. */
   evalName: string;
-  /** The traces the run's rows have produced so far, with the arm of each. */
-  traces: Map<string, EvalArm>;
+  /** The traces the run's rows have produced so far, with the job of each. */
+  traces: Map<string, Pick<Job, "arm" | "rowLabel">>;
 }
 
 /** Resolves after `ms`. */
@@ -316,7 +319,11 @@ export class EvalRunner {
     this.active.set(run.id, active);
 
     const jobs: Job[] = runnable.flatMap(arm =>
-      rows.map(({ row, rowIndex }) => ({ arm, row, rowIndex })),
+      rows.map(({ row, rowIndex }) => {
+        const rowLabel =
+          dataset.rowLabel && rowLabelText(row, dataset.rowLabel);
+        return { arm, row, rowIndex, ...(rowLabel && { rowLabel }) };
+      }),
     );
     active.finished = this.runJobs(active, jobs, {
       promptProvider,
@@ -384,7 +391,7 @@ export class EvalRunner {
    */
   traceRuns(): (EvalTraceRun & { providerId: string })[] {
     return Array.from(this.active.values(), active =>
-      Array.from(active.traces, ([traceId, arm]) => ({
+      Array.from(active.traces, ([traceId, { arm, rowLabel }]) => ({
         providerId: active.provider.id,
         traceProviderId: this.options.traceProviderId,
         traceId,
@@ -394,6 +401,7 @@ export class EvalRunner {
         startedAt: active.run.startedAt,
         armId: arm.id,
         armLabel: arm.label,
+        ...(rowLabel !== undefined && { rowLabel }),
       })),
     ).flat();
   }
@@ -523,6 +531,7 @@ export class EvalRunner {
         rowIndex: job.rowIndex,
         rowCells: job.row.cells,
         ...rowResourcesOf(job.row),
+        ...(job.rowLabel !== undefined && { rowLabel: job.rowLabel }),
         ...(traceId && {
           traceProviderId: this.options.traceProviderId,
           traceId,
@@ -633,7 +642,7 @@ export class EvalRunner {
       settled = ran.settled;
       traceId = ran.response.traceId;
       rootSpanId = ran.response.rootSpanId;
-      active.traces.set(traceId, job.arm);
+      active.traces.set(traceId, job);
       version = ran.response.version;
       variation = ran.response.variation;
     } catch (err: any) {
@@ -722,6 +731,7 @@ export class EvalRunner {
           rowIndex: job.rowIndex,
           rowCells: job.row.cells,
           ...rowResourcesOf(job.row),
+          ...(job.rowLabel !== undefined && { rowLabel: job.rowLabel }),
           traceProviderId: this.options.traceProviderId,
           traceId,
           ...(version && { version }),

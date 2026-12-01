@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fieldPath, instancePath } from "../../shared/column-paths";
+import { rowLabelText } from "../../shared/dataset-preview";
 import type {
   DatasetField,
   DatasetRow,
@@ -39,7 +40,6 @@ import {
   parseDatasetLayout,
   pathLabel,
   RowPager,
-  rowLabelText,
   serializeDatasetLayout,
 } from "./dataset-grid";
 

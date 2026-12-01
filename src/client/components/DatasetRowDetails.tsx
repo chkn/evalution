@@ -10,6 +10,11 @@ import {
   useState,
 } from "react";
 import { shortSyntax } from "ts-proppy/react";
+import {
+  previewCell,
+  propValueToJson,
+  resourceName,
+} from "../../shared/dataset-preview";
 import type {
   Dataset,
   DatasetField,
@@ -21,7 +26,6 @@ import type {
   ResourceInfo,
 } from "../../shared/types";
 import { DetailRow, type Fact, FactGroup, FactsGrid } from "./DetailsPane";
-import { previewCell, propValueToJson, resourceName } from "./dataset-preview";
 import {
   changesAnything,
   chosenResources,

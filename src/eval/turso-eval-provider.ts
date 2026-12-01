@@ -100,6 +100,7 @@ function rowToRowResult(row: RowResultRow): EvalRowResult {
     ...(row.rowResources && {
       rowResources: JSON.parse(row.rowResources) as RunResources,
     }),
+    ...(row.rowLabel !== null && { rowLabel: row.rowLabel }),
     ...(row.traceProviderId && { traceProviderId: row.traceProviderId }),
     ...(row.traceId && { traceId: row.traceId }),
     ...(row.version && { version: row.version }),
@@ -523,6 +524,7 @@ export class TursoEvalProvider implements EvalProvider {
           rowResources: result.rowResources
             ? JSON.stringify(result.rowResources)
             : null,
+          rowLabel: result.rowLabel ?? null,
           traceProviderId: result.traceProviderId ?? null,
           traceId: result.traceId ?? null,
           version: result.version ?? null,
@@ -663,6 +665,7 @@ export class TursoEvalProvider implements EvalProvider {
           evalName: evals.name,
           startedAt: evalRuns.startedAt,
           armId: r.armId,
+          rowLabel: r.rowLabel,
           arms: evalRuns.arms,
           checks: checkCounts.checks,
           counts: {
@@ -686,8 +689,9 @@ export class TursoEvalProvider implements EvalProvider {
           ),
         )
         .where(and(isNotNull(r.traceProviderId), isNotNull(r.traceId)));
-      return rows.map(({ arms, checks, counts, ...row }) => ({
+      return rows.map(({ arms, checks, counts, rowLabel, ...row }) => ({
         ...row,
+        ...(rowLabel !== null && { rowLabel }),
         traceProviderId: row.traceProviderId!,
         traceId: row.traceId!,
         armLabel:

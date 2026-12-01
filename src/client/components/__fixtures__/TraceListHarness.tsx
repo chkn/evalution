@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Alexander Corrado
 
 import { filterTraces, groupTraceSummaries } from "@evalution/sdk";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TraceSummary } from "../../../shared/types";
 import { type TraceSource, useTraces } from "../../hooks/useTraces";
 import TraceList from "../TraceList";
@@ -15,27 +15,40 @@ import TraceList from "../TraceList";
  * is what its table-mode toggle resizes. Omitting `initialSidebarWidth`
  * leaves the wrapper unconstrained (fills the mount root, as before it
  * existed), for tests that size the table/card layout off the viewport
- * directly.
+ * directly. Deleting a trace removes it from what the harness serves, and
+ * the ids `onDeleted` reported are listed in `[data-testid=deleted]`.
  */
 export function TraceListHarness({
-  traces,
+  traces: initial,
   initialSidebarWidth,
 }: {
   traces: TraceSummary[];
   initialSidebarWidth?: number;
 }) {
-  const source = useMemo<TraceSource>(
-    () => ({
-      list: async query => filterTraces(traces, query),
+  // What's left of `initial` once the list deletes some, as the server keeps
+  // them — read by the source at call time, as the server's store would be.
+  const stored = useRef(initial);
+  const [deleted, setDeleted] = useState<string[]>([]);
+  const source = useMemo<TraceSource>(() => {
+    stored.current = initial;
+    return {
+      list: async query => filterTraces(stored.current, query),
       groups: async query =>
         groupTraceSummaries(
-          filterTraces(traces, query),
+          filterTraces(stored.current, query),
           query.groupBy,
           query.timeZone,
         ),
-    }),
-    [traces],
-  );
+      delete: async refs => {
+        const keys = new Set(refs.map(t => `${t.providerId}:${t.id}`));
+        const before = stored.current.length;
+        stored.current = stored.current.filter(
+          t => !keys.has(`${t.providerId}:${t.id}`),
+        );
+        return before - stored.current.length;
+      },
+    };
+  }, [initial]);
   const listing = useTraces(source);
   const { refetch } = listing;
   // biome-ignore lint/correctness/useExhaustiveDependencies: refetches for a new source
@@ -56,7 +69,11 @@ export function TraceListHarness({
         onSelect={t => setSelectedTraceKey(`${t.providerId}:${t.id}`)}
         sidebarWidth={sidebarWidth}
         onResizeSidebar={setSidebarWidth}
+        onDeleted={traces =>
+          setDeleted(prev => [...prev, ...traces.map(t => t.id)])
+        }
       />
+      <output data-testid="deleted">{deleted.join(",")}</output>
     </div>
   );
 }

@@ -40,6 +40,12 @@ interface Props {
   onDeleted: () => void;
 }
 
+/**
+ * The check id in the {@link cellKey} of an errored or skipped row's one
+ * cell, which stands for the whole row rather than a check.
+ */
+const ROW_CELL = "";
+
 /** The least time between refetches of a run in flight. */
 const REFRESH_MS = 500;
 
@@ -175,6 +181,12 @@ function EvalRunView({
         .find(r => r.rowId === selected.split(":")[1])
         ?.arms.get(selected.split(":")[0])
     : undefined;
+  // An errored or skipped row has no check results: its one cell is selected
+  // under the row's key, with no check id.
+  const erroredRow =
+    selected?.split(":")[2] === ROW_CELL && selectedRow?.status !== "ok"
+      ? selectedRow
+      : undefined;
 
   const handleDelete = async () => {
     if (
@@ -367,12 +379,20 @@ function EvalRunView({
                   {arms.flatMap(arm => {
                     const rowResult = row.arms.get(arm.id);
                     if (rowResult && rowResult.status !== "ok") {
+                      const key = cellKey(arm.id, row.rowId, ROW_CELL);
                       return [
                         <td
                           key={arm.id}
                           colSpan={checks.length || 1}
-                          className={`eval-cell eval-cell-${rowResult.status}`}
+                          className={[
+                            "eval-cell",
+                            `eval-cell-${rowResult.status}`,
+                            selected === key && "eval-cell-selected",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
                           title={rowResult.error}
+                          onClick={() => openCell(arm.id, row.rowId, ROW_CELL)}
                         >
                           {rowResult.status}: {rowResult.error}
                         </td>,
@@ -434,6 +454,16 @@ function EvalRunView({
               <pre className="eval-cell-message">
                 {JSON.stringify(selectedResult.details, null, 2)}
               </pre>
+            )}
+          </div>
+        )}
+        {erroredRow && (
+          <div className="eval-cell-detail">
+            <div className="eval-arm-label">
+              Row {erroredRow.rowIndex + 1} · {erroredRow.status}
+            </div>
+            {erroredRow.error && (
+              <pre className="eval-cell-message">{erroredRow.error}</pre>
             )}
           </div>
         )}
