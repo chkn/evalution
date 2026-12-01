@@ -269,15 +269,20 @@ function EvalView({
    * created or its prompt or dataset was changed here, or the checks just
    * added. Only setting something up pre-fills; opening an eval never does,
    * so a slot left unbound on purpose stays unbound.
+   *
+   * State, not a ref, so it's seen only by a render that also has the
+   * change it's for: a ref set in a change handler is read by an effect
+   * still pending from the render before, with the old dataset's fields.
    */
-  const pendingPrefill = useRef<PrefillScope | null>(null);
-  const prefillLater = (scope: PrefillScope) => {
-    const pending = pendingPrefill.current;
-    pendingPrefill.current =
+  const [pendingPrefill, setPendingPrefill] = useState<PrefillScope | null>(
+    null,
+  );
+  const prefillLater = (scope: PrefillScope) =>
+    setPendingPrefill(pending =>
       scope === "all" || pending === "all"
         ? "all"
-        : { checkIds: [...(pending?.checkIds ?? []), ...scope.checkIds] };
-  };
+        : { checkIds: [...(pending?.checkIds ?? []), ...scope.checkIds] },
+    );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload on the eval's own change events; the editor state is only reset the first time, so an echo of this view's own save doesn't undo typing in flight.
   useEffect(() => {
@@ -288,9 +293,7 @@ function EvalView({
         setDef(loaded);
         if (loadedId.current !== evalId) {
           loadedId.current = evalId;
-          pendingPrefill.current = takeFreshEval(providerId, evalId)
-            ? "all"
-            : null;
+          setPendingPrefill(takeFreshEval(providerId, evalId) ? "all" : null);
           setName(loaded.name);
           const loadedState = editorStateOf(loaded);
           stateRef.current = loadedState;
@@ -404,13 +407,15 @@ function EvalView({
   const checkIdsKey = def?.checks.map(c => `${c.id}=${c.uri}`).join() ?? "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once what a pending pre-fill needs has loaded.
   useEffect(() => {
-    const scope = pendingPrefill.current;
+    const scope = pendingPrefill;
     if (!scope || !def || !prompt || !fields) return;
     // The fields of the dataset before a change of dataset would bind
     // columns that don't exist in this one.
     if (fieldsOf !== datasetKey(def.dataset)) return;
     if (def.checks.length > 0 && checkInfos.length === 0) return;
-    pendingPrefill.current = null;
+    // Only what this pre-fill covers: a scope added since is left to the
+    // next run.
+    setPendingPrefill(p => (p === scope ? null : p));
     const current = {
       inputs: foldInputs(state),
       checks: foldChecks(state, def.checks),
@@ -433,7 +438,15 @@ function EvalView({
     stateRef.current = next;
     setState(next);
     save({ inputs: proposed.inputs, checks: proposed.checks });
-  }, [def?.id, prompt?.id, fields, fieldsOf, checkInfos, checkIdsKey]);
+  }, [
+    pendingPrefill,
+    def?.id,
+    prompt?.id,
+    fields,
+    fieldsOf,
+    checkInfos,
+    checkIdsKey,
+  ]);
 
   const touch = (key: string) =>
     setMatched(prev => {
