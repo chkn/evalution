@@ -78,6 +78,7 @@ import {
   executionInput,
   findField,
   findPrompt,
+  findPromptVariations,
   findTrace,
   guard,
   ok,
@@ -356,6 +357,66 @@ export function createMcpServer(
             refOf(found.promptId, { version, variation }),
           ),
         );
+      }),
+  );
+
+  server.registerTool(
+    "open_prompt_version",
+    {
+      title: "Open a past version as unsaved edits",
+      description:
+        "Brings a past version of a prompt into its unsaved edits at head (the playground's WIP), as edits to head, so it can run: pass the returned variation's id to start_eval_run as a `wip` arm, or to execute_prompt. The source isn't written. Merges with unsaved edits already there unless `replace` is set; if a field both set differently, the conflicts come back and nothing changes — call again with `replace` to open the version anyway. Call discard_prompt_edits when done: a run's `wip` arm keeps its own frozen copy.",
+      inputSchema: z.object({
+        promptId: z
+          .string()
+          .describe("The prompt's id (or globalId), from list_prompts."),
+        providerId: providerIdParam("prompt"),
+        version: z
+          .string()
+          .describe("The version to open: a commit, for a file prompt."),
+        replace: z
+          .boolean()
+          .optional()
+          .describe(
+            "Discard the unsaved edits already at head first, so what's opened is exactly the version. They can't be recovered.",
+          ),
+      }),
+    },
+    ({ promptId, providerId, version, replace }) =>
+      guard(async () => {
+        const found = await findPromptVariations(context, promptId, providerId);
+        return ok(
+          await found.variations.openVersionOnHead(found.promptId, version, {
+            ...(replace && { replace }),
+          }),
+        );
+      }),
+  );
+
+  server.registerTool(
+    "discard_prompt_edits",
+    {
+      title: "Discard unsaved prompt edits",
+      description:
+        "Drops a prompt's unsaved edits (a WIP variation), e.g. ones open_prompt_version made. A saved variation is never deleted.",
+      inputSchema: z.object({
+        promptId: z
+          .string()
+          .describe("The prompt's id (or globalId), from list_prompts."),
+        providerId: providerIdParam("prompt"),
+        variation: z.string().describe("The WIP variation's id."),
+      }),
+      annotations: { destructiveHint: true },
+    },
+    ({ promptId, providerId, variation }) =>
+      guard(async () => {
+        const { variations } = await findPromptVariations(
+          context,
+          promptId,
+          providerId,
+        );
+        await variations.discard(variation);
+        return ok({ discarded: variation });
       }),
   );
 

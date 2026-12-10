@@ -14,7 +14,7 @@ import { TursoEvalProvider } from "../eval/turso-eval-provider.ts";
 import { type PromptProvider, promptIdOf } from "../prompt/prompt-provider.ts";
 import { PromptRegistry } from "../prompt/prompt-registry.ts";
 import { createApiContext } from "../server/api-context.ts";
-import type { NormalizedPrompt } from "../shared/types.ts";
+import type { NormalizedPrompt, VariationInfo } from "../shared/types.ts";
 import { runMigrations } from "../trace/db/migrate.ts";
 import { TursoTraceProvider } from "../trace/turso-trace-provider.ts";
 import { createMcpServer } from "./server.ts";
@@ -114,7 +114,10 @@ function fakePromptProvider(traces: TursoTraceProvider): PromptProvider {
   };
 }
 
-async function setup(clientName = "claude-code") {
+async function setup(
+  clientName = "claude-code",
+  { variations }: { variations?: PromptProvider["variations"] } = {},
+) {
   const traceClient = await memoryClient();
   await runMigrations(drizzle({ client: traceClient }));
   const traces = new TursoTraceProvider({ client: traceClient, id: "local" });
@@ -127,7 +130,7 @@ async function setup(clientName = "claude-code") {
   const evalClient = await memoryClient();
   await runEvalMigrations(drizzle({ client: evalClient }));
   const evals = new TursoEvalProvider({ client: evalClient, id: "evals" });
-  const prompts = fakePromptProvider(traces);
+  const prompts = { ...fakePromptProvider(traces), variations };
   const promptProviders = new Map([[prompts.id, prompts]]);
   const promptRegistry = new PromptRegistry();
   await promptRegistry.rebuild(promptProviders);
@@ -181,6 +184,7 @@ describe("MCP server", () => {
       "delete_eval_run",
       "delete_field",
       "delete_rows",
+      "discard_prompt_edits",
       "execute_prompt",
       "get_dataset",
       "get_eval",
@@ -196,6 +200,7 @@ describe("MCP server", () => {
       "list_evals",
       "list_prompts",
       "list_traces",
+      "open_prompt_version",
       "query_dataset_rows",
       "query_traces",
       "rename_dataset",
@@ -236,6 +241,46 @@ describe("MCP server", () => {
       await expect(call("get_prompt", { promptId: "nope" })).rejects.toThrow(
         "Prompt not found: nope",
       );
+    });
+
+    it("opens a past version as unsaved edits, and discards them", async () => {
+      const wip = { id: "var_wip", promptId: GREET.id } as VariationInfo;
+      const variations = {
+        openVersionOnHead: vi.fn(async () => ({
+          ok: true as const,
+          variation: wip,
+        })),
+        discard: vi.fn(async () => {}),
+      } as unknown as NonNullable<PromptProvider["variations"]>;
+      const { call } = await setup("claude-code", { variations });
+
+      expect(
+        await call("open_prompt_version", {
+          promptId: "greet",
+          version: "abc123",
+          replace: true,
+        }),
+      ).toEqual({ ok: true, variation: wip });
+      expect(variations.openVersionOnHead).toHaveBeenCalledWith(
+        GREET.id,
+        "abc123",
+        { replace: true },
+      );
+
+      expect(
+        await call("discard_prompt_edits", {
+          promptId: "greet",
+          variation: "var_wip",
+        }),
+      ).toEqual({ discarded: "var_wip" });
+      expect(variations.discard).toHaveBeenCalledWith("var_wip");
+    });
+
+    it("refuses to open a version on a provider without variations", async () => {
+      const { call } = await setup();
+      await expect(
+        call("open_prompt_version", { promptId: "greet", version: "abc123" }),
+      ).rejects.toThrow("This prompt's provider has no variations");
     });
 
     it("runs a prompt with plain JSON arguments and waits for its output", async () => {

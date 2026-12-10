@@ -135,6 +135,23 @@ export async function findPrompt(
   );
 }
 
+/** The prompt a tool call names, with its provider's variations; throws if it has none. */
+export async function findPromptVariations(
+  context: ApiContext,
+  promptId: string,
+  providerId: string | undefined,
+): Promise<{
+  variations: NonNullable<PromptProvider["variations"]>;
+  promptId: string;
+}> {
+  const found = await findPrompt(context, promptId, providerId);
+  const { variations } = found.provider;
+  if (!variations) {
+    throw new ToolError("This prompt's provider has no variations");
+  }
+  return { variations, promptId: found.promptId };
+}
+
 /** The ref a tool call names: head, unless it gives a version or variation. */
 export function refOf(
   promptId: string,

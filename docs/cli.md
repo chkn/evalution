@@ -233,7 +233,9 @@ The server offers tools to:
 
 - **Prompts** — list every prompt with the file it's defined in, its model, and
   its parameters (`list_prompts`, `get_prompt`), and run one with plain JSON
-  arguments, waiting for its output (`execute_prompt`).
+  arguments, waiting for its output (`execute_prompt`). Open a past version as
+  unsaved edits, to run it or compare it in an eval, and discard those edits
+  when done (`open_prompt_version`, `discard_prompt_edits`).
 - **Traces** — list traces (`list_traces`), query them with read-only SQL
   (`query_traces`, with the schema from `get_trace_schema` or the
   `evalution://trace-providers/<id>/schema` resource), and fetch traces in full

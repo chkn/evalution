@@ -286,7 +286,9 @@ const armSpec = z.discriminatedUnion("kind", [
     kind: z.literal("wip"),
     variation: z
       .string()
-      .describe("The id of the variation holding the unsaved edits."),
+      .describe(
+        "The id of the variation holding the unsaved edits, e.g. from open_prompt_version.",
+      ),
   }),
 ]);
 
