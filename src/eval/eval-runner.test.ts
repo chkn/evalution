@@ -79,6 +79,8 @@ function fakeProvider(
     leaveOpen?: boolean;
     /** Never settles the generation for these questions — a hung SDK call. */
     hang?: (question: string) => boolean;
+    /** How long each generation takes to settle. Defaults to 1ms. */
+    settleAfterMs?: number;
     variations?: PromptVariations;
     /** A check of the provider's own, at `fake#judge`. */
     judge?: PreparedCheck["run"];
@@ -149,7 +151,7 @@ function fakeProvider(
           });
         }
         opts!.onSettled?.();
-      }, 1);
+      }, options.settleAfterMs ?? 1);
       return typeof ref !== "string" && ref.variation
         ? { variation: ref.variation }
         : {};
@@ -730,6 +732,43 @@ describe("EvalRunner", () => {
         error: "The prompt didn't finish within 50ms",
       });
       expect(checks.find(c => c.rowId === hung.rowId)?.outcome).toBe("skipped");
+    });
+
+    // `setTimeout` reads both `false` and anything past 2^31 - 1 ms as "fire
+    // at once", so the generation takes long enough to lose that race.
+    it.each([
+      ["when the row timeout is off", false as const],
+      ["on a row timeout longer than a timer can hold", 2 ** 31],
+    ])("waits for a slow generation %s", async (_, rowTimeoutMs) => {
+      const { runner, evals, def } = await setUp({
+        provider: { settleAfterMs: 30 },
+        runner: { rowTimeoutMs },
+      });
+      const run = await runner.start(evals, def.id);
+      await runner.finished(run.id);
+
+      const { rows } = await evals.listResults(run.id);
+      expect(rows.map(r => r.status)).toEqual(["ok", "ok"]);
+    });
+
+    it("still stops waiting on a cancel when the row timeout is off", async () => {
+      const { runner, evals, def, prompts } = await setUp({
+        provider: { hang: () => true },
+        runner: {
+          rowTimeoutMs: false,
+          traceWait: { intervalMs: 5, timeoutMs: 20 },
+        },
+      });
+      const run = await runner.start(evals, def.id, { concurrency: 1 });
+      while (prompts.calls.length === 0)
+        await new Promise(r => setTimeout(r, 5));
+      runner.cancel(run.id);
+      await runner.finished(run.id);
+
+      const { rows } = await evals.listResults(run.id);
+      expect(rows[0]?.error).toBe(
+        "The run was cancelled before this row finished",
+      );
     });
 
     it("stops waiting when the run is cancelled", async () => {

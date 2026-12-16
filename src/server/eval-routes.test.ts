@@ -47,7 +47,9 @@ const PROMPT: NormalizedPrompt = {
   modelParameters: [],
 };
 
-async function makeApp() {
+async function makeApp(
+  options: { hang?: boolean; rowTimeoutMs?: number | false } = {},
+) {
   const traces = new MemoryTraceProvider({ id: "mem" });
   const prompts: PromptProvider = {
     id: "fake",
@@ -66,6 +68,7 @@ async function makeApp() {
         startTime: 1,
       };
       await traces.recordSpanStart(root);
+      if (options.hang) return;
       await traces.recordSpanEnd({
         ...root,
         endTime: 2,
@@ -108,6 +111,9 @@ async function makeApp() {
       rootPath: "/demo",
       tracer: trace.getTracer("test"),
       defaultTraceProviderId: "mem",
+      ...(options.rowTimeoutMs !== undefined && {
+        rowTimeoutMs: options.rowTimeoutMs,
+      }),
     }),
     hotReloadSubscribers: new Set([(e: SSEData) => void events.push(e)]),
     hasConfig: true,
@@ -202,6 +208,22 @@ describe("eval routes", () => {
       newEval(dataset.id, overrides),
     );
     expect(res.status).toBe(400);
+  });
+
+  it("gives a row as long as the context's row timeout", async () => {
+    const { call, dataset } = await makeApp({ hang: true, rowTimeoutMs: 30 });
+    const { body: def } = await call(
+      "POST",
+      "/api/evals/ev",
+      newEval(dataset.id),
+    );
+    const started = await call("POST", `/api/evals/ev/${def.id}/runs`, {});
+
+    const { body } = await awaitRun(call, started.body.id);
+    expect(body.results.rows[0]).toMatchObject({
+      status: "error",
+      error: "The prompt didn't finish within 30ms",
+    });
   });
 
   it("runs an eval, streams progress, and serves the results", async () => {

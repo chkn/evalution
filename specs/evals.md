@@ -432,6 +432,12 @@ with no resettable resources runs in parallel.
 A run can be cancelled. Queued rows become `skipped`, and in-flight rows finish (the SDKs have no
 abort path yet) and are recorded.
 
+A row whose prompt hasn't finished after the row timeout (five minutes by default) is an `error`,
+and its checks are `skipped`, so a generation that never settles can't hold its worker forever.
+Like a cancel, the timeout stops only the wait: the prompt runs on and its trace is recorded. A
+project with slow models or long agent loops sets `evals.rowTimeoutMs` in its config, or `false` to
+wait as long as it takes, leaving cancelling the run as the only way to stop the wait.
+
 ### D.3 The trace has to be complete
 
 `onSettled` fires when the SDK call completes. On the OTel path, spans may still be sitting in a

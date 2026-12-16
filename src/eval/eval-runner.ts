@@ -115,11 +115,12 @@ export interface EvalRunnerOptions {
   /**
    * How long one row's generation may take before the row is an `error`, so
    * a generation that never settles can't hold its worker, and the run,
-   * forever.
+   * forever. `false` waits as long as it takes: only cancelling the run
+   * stops the wait.
    *
    * @default DEFAULT_ROW_TIMEOUT_MS
    */
-  rowTimeoutMs?: number;
+  rowTimeoutMs?: number | false;
 }
 
 /** How long one row's generation may take by default: five minutes. */
@@ -186,23 +187,36 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]).finally(() => clearTimeout(timer));
 }
 
+/** The longest delay `setTimeout` honours. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /**
- * Waits for `settled`, `onCancel`, or `ms`, whichever comes first: resolves
- * `undefined` when `settled` won, else why it didn't.
+ * Waits for `settled`, `onCancel`, or `ms` (`false` for no limit), whichever
+ * comes first: resolves `undefined` when `settled` won, else why it didn't.
  */
 async function raceSettled(
   settled: Promise<void>,
   onCancel: Promise<unknown>,
-  ms: number,
+  ms: number | false,
 ): Promise<"cancelled" | "timeout" | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       settled.then(() => undefined),
       onCancel.then(() => "cancelled" as const),
-      new Promise<"timeout">(resolve => {
-        timer = setTimeout(() => resolve("timeout"), ms);
-      }),
+      // No timer at all for `false`, and none longer than `setTimeout` can
+      // hold: it reads `false`, like anything past 2^31 - 1 ms (about 24
+      // days), as "fire at once".
+      ...(ms === false
+        ? []
+        : [
+            new Promise<"timeout">(resolve => {
+              timer = setTimeout(
+                () => resolve("timeout"),
+                Math.min(ms, MAX_TIMER_MS),
+              );
+            }),
+          ]),
     ]);
   } finally {
     clearTimeout(timer);
@@ -670,7 +684,7 @@ export class EvalRunner {
           active,
           definition,
           job,
-          stopped === "cancelled"
+          stopped === "cancelled" || timeoutMs === false
             ? "The run was cancelled before this row finished"
             : `The prompt didn't finish within ${timeoutMs < 1000 ? `${timeoutMs}ms` : `${Math.round(timeoutMs / 1000)}s`}`,
           "error",

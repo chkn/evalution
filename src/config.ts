@@ -91,6 +91,23 @@ export interface EvalutionConfig {
    * `.gitignore` of its own, so evals stay out of git.
    */
   evalProviders?: EvalProvider[];
+
+  /** How evals run. See {@link EvalsConfig}. */
+  evals?: EvalsConfig;
+}
+
+/** How evals run. See {@link EvalutionConfig.evals}. */
+export interface EvalsConfig {
+  /**
+   * How long one row's prompt may run before the row is an `error` and its
+   * checks are skipped. Raise it for slow models or long agent loops.
+   * `false` waits as long as it takes: only cancelling the run stops the
+   * wait. Timing out stops only the wait, not the prompt, which runs on and
+   * is recorded.
+   *
+   * @default 300_000 (five minutes)
+   */
+  rowTimeoutMs?: number | false;
 }
 
 /** Where a project lives in Evalution Cloud. See {@link EvalutionConfig.cloud}. */

@@ -12,7 +12,7 @@ import { type Tracer, trace } from "@opentelemetry/api";
 import { builtinCheckInfos } from "../checks/index.ts";
 import type { DatasetProvider } from "../dataset/dataset-provider.ts";
 import type { EvalProvider } from "../eval/eval-provider.ts";
-import { EvalRunner } from "../eval/eval-runner.ts";
+import { EvalRunner, type EvalRunnerOptions } from "../eval/eval-runner.ts";
 import type { EvalRunProgress } from "../eval/eval-types.ts";
 import type { PromptProvider } from "../prompt/prompt-provider.ts";
 import { PromptRegistry } from "../prompt/prompt-registry.ts";
@@ -52,6 +52,8 @@ export interface ApiContextOptions {
    * `npx evalution`.
    */
   executeDisabledMessage?: string;
+  /** See {@link EvalRunnerOptions.rowTimeoutMs}. */
+  rowTimeoutMs?: number | false;
 }
 
 /** The providers and lookups the REST routes and the MCP server share. */
@@ -127,6 +129,9 @@ export function createApiContext(options: ApiContextOptions): ApiContext {
       onProgress: progress => {
         for (const listener of progressListeners) listener(progress);
       },
+      ...(options.rowTimeoutMs !== undefined && {
+        rowTimeoutMs: options.rowTimeoutMs,
+      }),
     });
   const runsInterrupted = Promise.all(
     Array.from(evalProviders.values(), p =>
@@ -208,6 +213,8 @@ export interface ProjectContextOptions {
   rootPath: string;
   /** See {@link ApiContextOptions.executeDisabledMessage}. */
   executeDisabledMessage?: string;
+  /** See {@link ApiContextOptions.rowTimeoutMs}. */
+  rowTimeoutMs?: number | false;
   /**
    * Called when a prompt changes, after the prompt registry has caught up
    * with it — e.g. to tell connected browsers.
@@ -229,6 +236,7 @@ export async function createProjectContext({
   evalProviders = [],
   rootPath,
   executeDisabledMessage,
+  rowTimeoutMs,
   onPromptChanged,
 }: ProjectContextOptions): Promise<ApiContext> {
   const defaultTraceProvider = traceProviders[0];
@@ -254,5 +262,6 @@ export async function createProjectContext({
     tracer: trace.getTracer("evalution"),
     defaultTraceProviderId: defaultTraceProvider.id,
     ...(executeDisabledMessage !== undefined && { executeDisabledMessage }),
+    ...(rowTimeoutMs !== undefined && { rowTimeoutMs }),
   });
 }

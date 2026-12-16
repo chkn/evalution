@@ -64,7 +64,7 @@ export {
  * ```
  * @module evalution
  */
-export type { CloudConfig, EvalutionConfig } from "./config.ts";
+export type { CloudConfig, EvalsConfig, EvalutionConfig } from "./config.ts";
 export {
   type CreateDatasetInput,
   DatasetNotFoundError,

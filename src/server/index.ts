@@ -39,6 +39,8 @@ export interface ServerOptions {
   datasetProviders?: DatasetProvider[];
   /** Eval stores. Defaults to none. */
   evalProviders?: EvalProvider[];
+  /** See `EvalsConfig.rowTimeoutMs`. Defaults to the runner's own. */
+  rowTimeoutMs?: number | false;
   port: number;
   /**
    * The address to listen on. Defaults to {@link DEFAULT_HOST}, loopback
@@ -120,6 +122,7 @@ export async function startServer(
     traceProviders,
     datasetProviders = [],
     evalProviders = [],
+    rowTimeoutMs,
     port,
     hostname = DEFAULT_HOST,
     publicUrl: givenPublicUrl,
@@ -164,6 +167,7 @@ export async function startServer(
     datasetProviders,
     evalProviders,
     rootPath,
+    ...(rowTimeoutMs !== undefined && { rowTimeoutMs }),
     onPromptChanged: (providerId, event) =>
       broadcast({ type: "prompt-changed", providerId, event }),
   });

@@ -111,6 +111,8 @@ export interface ProjectProviders {
   traceProviders: TraceProvider[];
   datasetProviders: DatasetProvider[];
   evalProviders: EvalProvider[];
+  /** The config's {@link EvalsConfig.rowTimeoutMs}, if it sets one. */
+  rowTimeoutMs?: number | false;
   /**
    * The process's single OTLP ingestor, so an external app can export traces
    * to the server (`POST /v1/traces`) alongside whatever the playground
@@ -240,11 +242,13 @@ export async function setUpProject(
     ingestor.addSink(checkScopeSink);
   }
 
+  const rowTimeoutMs = config.evals?.rowTimeoutMs;
   return {
     promptProviders,
     traceProviders,
     datasetProviders,
     evalProviders,
+    ...(rowTimeoutMs !== undefined && { rowTimeoutMs }),
     otlpIngestor,
     traceEventIngestor,
     ...(sync && { sync }),

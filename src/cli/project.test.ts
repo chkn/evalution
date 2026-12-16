@@ -164,6 +164,20 @@ describe("setUpProject", () => {
       expect(sync).toBeUndefined();
     });
   });
+
+  it("carries the config's eval settings through", async () => {
+    const base = {
+      useDotenv: false,
+      traceProviders: [new MemoryTraceProvider()],
+      datasetProviders: [],
+      evalProviders: [],
+    };
+    expect(
+      (await setUpProject("/project", { ...base, evals: { rowTimeoutMs: false } }))
+        .rowTimeoutMs,
+    ).toBe(false);
+    expect((await setUpProject("/project", base)).rowTimeoutMs).toBeUndefined();
+  });
 });
 
 describe("movedExportError", () => {
