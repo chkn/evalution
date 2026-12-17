@@ -141,6 +141,7 @@ test.describe("AI SDK evaluation questions (object literals)", () => {
       "Choose…",
       "Choice",
       "Score",
+      "Box",
       "Boolean",
     ]);
 

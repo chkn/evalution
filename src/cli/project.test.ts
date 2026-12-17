@@ -173,8 +173,12 @@ describe("setUpProject", () => {
       evalProviders: [],
     };
     expect(
-      (await setUpProject("/project", { ...base, evals: { rowTimeoutMs: false } }))
-        .rowTimeoutMs,
+      (
+        await setUpProject("/project", {
+          ...base,
+          evals: { rowTimeoutMs: false },
+        })
+      ).rowTimeoutMs,
     ).toBe(false);
     expect((await setUpProject("/project", base)).rowTimeoutMs).toBeUndefined();
   });
