@@ -16,4 +16,4 @@ allowBuilds:
   protobufjs: false
 
 minimumReleaseAgeExclude:
-  - ts-proppy@0.3.4
+  - ts-proppy@0.3.5

@@ -92,6 +92,7 @@ describe("normalizing evaluation prompts", () => {
     expect(union?.cases.map(c => c.discriminatorValue)).toEqual([
       "choice",
       "score",
+      "box",
       "boolean",
     ]);
   });

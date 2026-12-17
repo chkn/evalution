@@ -908,7 +908,7 @@ describe("Evalution", () => {
 function evaluateStartEvent(callId: string) {
   return {
     callId,
-    operationId: "ai.evaluate",
+    operationId: "ai.decide",
     runtimeContext: {},
     provider: "typesafe.evaluation",
     modelId: "jev-latest",
@@ -1066,7 +1066,7 @@ describe("evaluations", () => {
 
     const [trace] = await provider.getAllTraces();
     expect(trace.status).toBe("ok");
-    expect(trace.name).toBe("ai.evaluate");
+    expect(trace.name).toBe("ai.decide");
   });
 });
 

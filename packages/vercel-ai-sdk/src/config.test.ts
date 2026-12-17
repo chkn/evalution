@@ -261,7 +261,7 @@ describe("VercelAISDK", () => {
         if (!integ) return;
         const start = {
           callId: "e1",
-          operationId: "ai.evaluate",
+          operationId: "ai.decide",
           provider: "typesafe.evaluation",
           modelId: "jev-latest",
           state: cfg.state,
